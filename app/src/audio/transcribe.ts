@@ -1,7 +1,7 @@
 // Распознавание Apple on-device из файла + очередь (модуль умеет одну задачу за раз).
 import { ExpoSpeechRecognitionModule } from 'expo-speech-recognition';
 import { listWords } from '../data/dictionary';
-import { listByStatus, updateRecording } from '../data/recordings';
+import { backfillExtras, getRecording, listByStatus, refreshExtras, updateRecording } from '../data/recordings';
 import { getSettings } from '../data/settings';
 import type { Segment } from '../data/types';
 import { audioUri } from './files';
@@ -98,7 +98,11 @@ export async function processQueue(): Promise<void> {
           status: 'transcribed',
           processedBy: { ...next.processedBy, transcript: 'apple' },
         });
-        if (res.text) void notifyTextReady(next.id, next.title || res.text.slice(0, 80));
+        if (res.text) {
+          await refreshExtras(next.id); // заголовок, пункты, цитата — сразу, без ИИ
+          const fresh = await getRecording(next.id);
+          void notifyTextReady(next.id, fresh?.title || res.text.slice(0, 80));
+        }
       } catch (e) {
         await updateRecording(next.id, {
           status: 'error',
@@ -117,6 +121,7 @@ export async function recoverQueue(): Promise<void> {
   const stuck = await listByStatus(['transcribing']);
   for (const r of stuck) await updateRecording(r.id, { status: 'recorded' });
   void processQueue();
+  void backfillExtras().catch(() => undefined); // старые записи без заголовка/пунктов/цитаты
 }
 
 export async function retranscribe(id: string): Promise<void> {

@@ -16,6 +16,7 @@ import {
   deleteRecording,
   displayText,
   editRecordingManually,
+  refreshExtras,
   getRecording,
   revertTranscriptEdit,
 } from '../../data/recordings';
@@ -80,7 +81,10 @@ export default function RecordingScreen() {
   const saveEdit = async () => {
     const t = title.trim();
     if (t && t !== recordingTitle(rec)) await editRecordingManually(rec.id, 'title', { title: t });
-    if (text !== displayText(rec)) await editRecordingManually(rec.id, 'transcript', { transcriptEdited: text });
+    if (text !== displayText(rec)) {
+      await editRecordingManually(rec.id, 'transcript', { transcriptEdited: text });
+      await refreshExtras(rec.id); // пункты и цитата — по исправленному тексту
+    }
     setSelection({ start: 0, end: 0 });
     setEditing(false);
     flash('сохранено');

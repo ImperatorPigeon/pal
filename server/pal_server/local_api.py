@@ -27,6 +27,7 @@ from fastapi import Depends, FastAPI, File, Form, HTTPException, Request, Upload
 from fastapi.responses import FileResponse
 
 from .config import AUDIO_DIR, Config
+from .extract import refresh_extras
 from .store import Store, now_ms
 from .worker import Worker, probe_duration
 
@@ -127,6 +128,8 @@ def register_local(app: FastAPI, store: Store, worker: Worker, cfg: Config, stat
             if name:
                 (AUDIO_DIR / name).unlink(missing_ok=True)
                 store.set_audio_file(rid, None)
+        elif "transcriptEdited" in body or body.get("revertTranscript"):
+            refresh_extras(store, rid)  # пункты и цитата — по исправленному тексту
         return store.get(rid)
 
     @app.get("/local/api/recordings/{rid}/audio", dependencies=dep)

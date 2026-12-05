@@ -2,6 +2,7 @@ import { randomUUID } from 'expo-crypto';
 import { emitDataChange, getDb } from './db';
 import type { EditableField, Recording, RecordingStatus } from './types';
 import { merge, SYNC_FIELDS, type Wire } from '../sync/merge';
+import { extractExtras } from '../lib/extract';
 
 type Row = {
   id: string;
@@ -238,11 +239,52 @@ export async function editRecordingManually(id: string, field: EditableField, pa
   await writeFields(id, { ...patch, manualFields: manual }, { local: true });
 }
 
+/**
+ * Заголовок, пункты и цитата без ИИ — по текущему тексту записи.
+ * Не трогает то, что правили руками, закреплённые цитаты и результат LLM (он лучше).
+ */
+export async function refreshExtras(id: string): Promise<void> {
+  const rec = await getRecording(id);
+  if (!rec) return;
+  if (rec.processedBy.extras === 'laptop_llm' || rec.processedBy.extras === 'phone_llm') return;
+  const text = displayText(rec).trim();
+  if (!text) return;
+  const x = extractExtras({
+    text,
+    segments: rec.transcriptEdited === null ? rec.segments : [], // после правки таймкоды слов не совпадают
+    moments: rec.moments,
+    durationSec: rec.durationSec,
+  });
+  const patch: Patch = {};
+  if (!rec.manualFields.includes('title') && x.title !== rec.title) patch.title = x.title;
+  if (!rec.manualFields.includes('bullets') && JSON.stringify(x.bullets) !== JSON.stringify(rec.bullets)) {
+    patch.bullets = x.bullets;
+  }
+  if (!rec.manualFields.includes('quotes')) {
+    const pinned = rec.quotes.filter((q) => q.pinned);
+    const quotes = [...pinned, ...x.quotes.filter((q) => !pinned.some((p) => p.text === q.text))];
+    if (JSON.stringify(quotes) !== JSON.stringify(rec.quotes)) patch.quotes = quotes;
+  }
+  if (rec.processedBy.extras !== 'textrank') patch.processedBy = { ...rec.processedBy, extras: 'textrank' };
+  if (Object.keys(patch).length) await updateRecording(id, patch);
+}
+
+/** Один раз для старых записей: у кого есть текст, но ещё нет заголовка/пунктов/цитаты. */
+export async function backfillExtras(): Promise<void> {
+  const db = await getDb();
+  const rows = await db.getAllAsync<{ id: string }>(
+    `SELECT id FROM recordings WHERE deleted = 0 AND (transcript_raw != '' OR transcript_edited IS NOT NULL)
+     AND processed_by NOT LIKE '%"extras"%'`,
+  );
+  for (const r of rows) await refreshExtras(r.id);
+}
+
 export async function revertTranscriptEdit(id: string): Promise<void> {
   const rec = await getRecording(id);
   if (!rec) return;
   const manual = rec.manualFields.filter((f) => f !== 'transcript');
   await writeFields(id, { transcriptEdited: null, manualFields: manual }, { local: true });
+  await refreshExtras(id);
 }
 
 /** Мягкое удаление: флаг уезжает на ноут при синхронизации. Аудиофайл удаляет вызывающий код. */
