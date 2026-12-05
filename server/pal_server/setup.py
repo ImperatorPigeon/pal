@@ -9,6 +9,7 @@
 from __future__ import annotations
 
 import io
+import logging
 import secrets
 import time
 import zipfile
@@ -18,6 +19,7 @@ from fastapi.responses import PlainTextResponse, Response
 
 from .config import SERVER_DIR, Config
 
+log = logging.getLogger("pal.setup")
 SKIP_DIRS = {".venv", "data", "__pycache__", ".pytest_cache", "test_audio"}
 SKIP_FILES = {"phase0_gigaam.py"}
 TTL = 30 * 60
@@ -64,14 +66,16 @@ def register_setup(app: FastAPI, cfg: Config, urls: callable) -> SetupCodes:  # 
         codes.check(code)
         from .peers import this_code
 
+        log.info("установка: %s забрал скрипт", request.client.host if request.client else "?")
         base = str(request.base_url).rstrip("/")  # тот адрес, по которому новый ПК нас нашёл
         text = (SERVER_DIR / "install.ps1").read_text(encoding="utf-8")
         text = text.replace("__BASE__", base).replace("__CODE__", code).replace("__PEER__", this_code(cfg, urls()))
         return PlainTextResponse(text, media_type="text/plain; charset=utf-8")
 
     @app.get("/setup/{code}/pal.zip")
-    def code_archive(code: str):
+    def code_archive(code: str, request: Request):
         codes.check(code)
+        log.info("установка: %s забрал pal.zip", request.client.host if request.client else "?")
         return Response(code_zip(), media_type="application/zip",
                         headers={"Content-Disposition": 'attachment; filename="pal.zip"'})
 

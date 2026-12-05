@@ -82,6 +82,7 @@ class PeerSync:
         with self._lock:
             self.cfg.peers = [p for p in self.cfg.peers if p.get("id") != peer["id"]] + [peer]
             save_config(self.cfg)
+        log.info("подключён ПК «%s» (%s)", peer["name"], "вручную" if check else "он сам представился")
         self.kick()
         return peer
 
