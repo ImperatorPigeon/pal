@@ -1,0 +1,171 @@
+/* Окно pal на ноуте. Значения — из Figma (макет «pc» 436×413 + экраны телефона). */
+@font-face { font-family: Geologica; font-weight: 300; src: url(/app/fonts/Geologica_300Light.ttf); }
+@font-face { font-family: Geologica; font-weight: 400; src: url(/app/fonts/Geologica_400Regular.ttf); }
+@font-face { font-family: Geologica; font-weight: 500; src: url(/app/fonts/Geologica_500Medium.ttf); }
+@font-face { font-family: Geologica; font-weight: 600; src: url(/app/fonts/Geologica_600SemiBold.ttf); }
+
+:root {
+  --bg-top: #000000;
+  --bg-bottom: #371c2f;
+  --card: rgba(97, 97, 97, 0.2);
+  --card-selected: rgba(255, 255, 255, 0.2);
+  --ink: #ffffff;
+  --muted: rgba(255, 255, 255, 0.5);
+  --line: rgba(255, 255, 255, 0.15);
+  --track: #797979;
+  --accent: #f279ce;
+  --danger: #ff6b6b;
+  --pad-x: 24px;
+}
+
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; }
+body {
+  font-family: Geologica, "Segoe UI", sans-serif;
+  color: var(--ink);
+  background: linear-gradient(to bottom, var(--bg-top), var(--bg-bottom)) fixed;
+  overflow: hidden;
+  user-select: none;
+  -webkit-font-smoothing: antialiased;
+}
+button { font: inherit; color: inherit; border: 0; background: none; padding: 0; cursor: pointer; }
+.hidden { display: none !important; }
+
+#screen { position: absolute; inset: 0; overflow-y: auto; padding: 48px var(--pad-x) 168px; }
+/* полосу прокрутки не показываем — колесо и тачпад работают как обычно */
+#screen, * { scrollbar-width: none; }
+::-webkit-scrollbar { display: none; }
+
+/* --- окно без рамки --- */
+.chrome { position: fixed; top: 0; left: 0; right: 0; height: 36px; display: flex; align-items: center; gap: 4px; padding-right: 8px; z-index: 50; }
+.chrome .drag { flex: 1; height: 100%; }
+.win-btn { width: 24px; height: 24px; border-radius: 50%; display: flex; align-items: center; justify-content: center; color: var(--muted); }
+.win-btn:hover { background: var(--card); color: var(--ink); }
+.win-btn.close:hover { background: var(--danger); color: #fff; }
+
+/* --- шапка --- */
+.header { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 24px; }
+.title { font-weight: 500; font-size: 28px; line-height: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pill { height: 38px; border-radius: 160px; background: var(--card); padding: 0 12px; display: flex; align-items: center; gap: 16px; }
+.pill button { display: flex; }
+.round38 { width: 38px; height: 38px; border-radius: 50%; background: var(--card); display: flex; align-items: center; justify-content: center; }
+.header-date { font-weight: 500; font-size: 16px; }
+
+/* --- карточки списка --- */
+.cards { display: flex; flex-direction: column; gap: 16px; }
+.card {
+  background: var(--card); border-radius: 16px; padding: 16px; display: flex; flex-direction: column; gap: 12px;
+  cursor: pointer; transition: background 0.15s;
+}
+.card:hover { background: rgba(120, 120, 120, 0.26); }
+.card.selected { background: var(--card-selected); box-shadow: inset 4px 4px 15px rgba(255,255,255,0.1), inset -4px -4px 15px rgba(255,255,255,0.1); }
+.meta-row { display: flex; align-items: center; justify-content: space-between; height: 10px; }
+.meta { display: flex; gap: 8px; font-weight: 300; font-size: 10px; }
+.status { display: flex; align-items: flex-end; gap: 4px; font-weight: 300; font-size: 10px; }
+.status.error { color: var(--danger); }
+.card-title { font-weight: 600; font-size: 16px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.card-preview {
+  font-size: 12px; line-height: 15px; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
+}
+.select-off { width: 18px; height: 18px; border-radius: 50%; border: 1px solid #fff; }
+.empty { color: var(--muted); font-size: 14px; text-align: center; margin-top: 40px; }
+
+/* --- поиск --- */
+.search-layer { position: fixed; inset: 0; background: rgba(0, 0, 0, 0.45); backdrop-filter: blur(2px); overflow-y: auto; padding: 48px var(--pad-x) 168px; z-index: 5; }
+.search-field { height: 44px; border-radius: 160px; background: var(--card); padding: 0 10px; display: flex; align-items: center; gap: 12px; margin: 24px 0 16px; }
+.search-field input { flex: 1; background: none; border: 0; outline: 0; color: var(--ink); font: 500 16px Geologica, sans-serif; }
+.search-field input::placeholder { color: var(--muted); }
+
+/* --- запись детально --- */
+.detail { display: flex; flex-direction: column; gap: 24px; }
+.block { background: var(--card); border-radius: 16px; padding: 20px 16px; display: flex; flex-direction: column; gap: 12px; }
+.block .meta-row { height: auto; align-items: flex-end; }
+.block .meta, .block .status { font-size: 12px; }
+.h18 { font-weight: 600; font-size: 18px; }
+.body14 { font-size: 14px; line-height: 18px; white-space: pre-wrap; user-select: text; }
+.muted { color: var(--muted); }
+.link { color: var(--muted); font-size: 12px; text-decoration: underline; cursor: pointer; align-self: flex-start; }
+.editable { background: rgba(0,0,0,0.25); border: 1px solid var(--line); border-radius: 8px; padding: 8px; color: var(--ink); font: inherit; resize: vertical; outline: none; width: 100%; }
+textarea.editable { min-height: 160px; }
+
+.player { background: var(--card); border-radius: 16px; padding: 10px 16px; display: flex; align-items: center; gap: 12px; }
+.player .play { width: 32px; height: 32px; flex: none; display: flex; }
+.player .pause { width: 32px; height: 32px; border-radius: 50%; background: rgba(255,255,255,0.2); display: flex; align-items: center; justify-content: center; gap: 4px; }
+.player .pause i { width: 3.5px; height: 11px; border-radius: 1.5px; background: #fff; }
+.track { position: relative; flex: 1; height: 32px; cursor: pointer; }
+.track .bg, .track .fill { position: absolute; top: 14.5px; left: 0; height: 3px; border-radius: 1.5px; }
+.track .bg { right: 0; background: var(--track); }
+.track .fill { background: #fff; }
+.track .dot { position: absolute; top: 13px; width: 6px; height: 6px; border-radius: 50%; background: #fff; }
+.track .moment { position: absolute; top: 11px; width: 2px; height: 10px; border-radius: 1px; background: var(--accent); }
+.player .time { font-size: 12px; min-width: 34px; text-align: right; }
+
+.actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.btn { background: var(--card); border-radius: 160px; padding: 10px 14px; font-weight: 500; font-size: 14px; }
+.btn.main { background: rgba(255, 255, 255, 0.18); }
+.btn.danger { color: var(--danger); }
+.btn:hover { filter: brightness(1.25); }
+.btn:disabled { opacity: 0.45; cursor: default; filter: none; }
+
+/* --- настройки --- */
+.settings { display: flex; flex-direction: column; gap: 16px; }
+.row { display: flex; justify-content: space-between; align-items: center; gap: 12px; font-size: 14px; }
+.row .hint { color: var(--muted); font-size: 12px; margin-top: 4px; }
+.small { font-size: 12px; color: var(--muted); line-height: 16px; }
+
+/* --- нижняя полоса с микрофоном --- */
+.band {
+  position: fixed; left: 0; right: 0; bottom: 0; padding: 64px 24px 24px; z-index: 6;
+  display: flex; flex-direction: column; align-items: center; gap: 8px;
+  backdrop-filter: blur(5px); background: rgba(0, 0, 0, 0.01);
+  -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 40px);
+  mask-image: linear-gradient(to bottom, transparent 0, #000 40px);
+  pointer-events: none;
+}
+.band > * { pointer-events: auto; }
+.icon-btn { display: flex; border-radius: 50%; transition: transform 0.12s, filter 0.12s; }
+.icon-btn:hover { filter: brightness(1.2); }
+.icon-btn:active { transform: scale(0.94); }
+.warn { color: var(--accent); font-size: 12px; text-align: center; }
+.warn:empty { display: none; }
+
+/* --- запись --- */
+.rec { position: fixed; inset: 0; z-index: 10; backdrop-filter: blur(7.5px); background: rgba(0, 0, 0, 0.1); overflow: hidden; }
+.rec-content { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; padding: 0 24px 24px; }
+.wave { width: 331px; max-width: 100%; height: 70px; display: flex; align-items: center; justify-content: space-between; cursor: pointer; }
+.wave i { width: 5px; border-radius: 2.5px; background: #fff; transition: height 0.09s linear; }
+.wave.flash i { background: var(--accent); }
+.timer { display: flex; align-items: center; gap: 4px; font-size: 12px; margin: 20px 0 32px; }
+.timer img.blink { animation: blink 1.2s steps(1) infinite; }
+@keyframes blink { 50% { opacity: 0.2; } }
+.rec-buttons { display: flex; gap: 24px; align-items: flex-end; }
+.round58 { width: 58px; height: 58px; border-radius: 50%; background: rgba(255, 255, 255, 0.25); align-items: center; justify-content: center; }
+.round58 .bars { display: flex; gap: 7px; }
+.round58 .bars i { width: 6px; height: 24px; border-radius: 3px; background: #fff; }
+
+/* Переливающиеся шары (Group 5 в макете): плавают, дышат, яркость меняется.
+   --lvl (0..1) задаёт app.js по громкости голоса. На паузе — animation-play-state: paused. */
+.blobs { position: absolute; inset: 0; pointer-events: none; --lvl: 0; }
+.blob {
+  position: absolute; border-radius: 50%;
+  filter: blur(50px); opacity: 0.6; will-change: transform, opacity;
+  animation-timing-function: ease-in-out; animation-iteration-count: infinite; animation-direction: alternate;
+}
+.blob.b1 { width: 298px; height: 295px; left: calc(50% - 195px - 78px); bottom: -30px; background: var(--accent); animation-name: drift1; animation-duration: 4.2s; }
+.blob.b2 { width: 298px; height: 295px; left: calc(50% - 195px + 169px); bottom: -26px; background: var(--accent); animation-name: drift2; animation-duration: 5.3s; }
+.blob.b3 { width: 472px; height: 295px; left: calc(50% - 195px - 41px); bottom: -171px; background: #fff; animation-name: drift3; animation-duration: 6.4s; }
+.rec.paused .blob { animation-play-state: paused; }
+@keyframes drift1 {
+  from { transform: translate(0, 0) scale(calc(0.91 + var(--lvl) * 0.14)); opacity: 0.45; }
+  to   { transform: translate(46px, -28px) scale(calc(1.09 + var(--lvl) * 0.14)); opacity: 0.7; }
+}
+@keyframes drift2 {
+  from { transform: translate(0, 0) scale(calc(0.92 + var(--lvl) * 0.14)); opacity: 0.7; }
+  to   { transform: translate(-42px, -34px) scale(calc(1.08 + var(--lvl) * 0.14)); opacity: 0.45; }
+}
+@keyframes drift3 {
+  from { transform: translate(0, 0) scale(calc(0.95 + var(--lvl) * 0.14)); opacity: 0.5; }
+  to   { transform: translate(28px, -18px) scale(calc(1.05 + var(--lvl) * 0.14)); opacity: 0.7; }
+}
+
+.toast { position: fixed; left: 50%; bottom: 110px; transform: translateX(-50%); z-index: 20; background: rgba(40, 40, 40, 0.92); padding: 8px 14px; border-radius: 160px; font-size: 13px; }

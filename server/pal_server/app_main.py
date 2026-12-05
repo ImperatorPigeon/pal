@@ -109,6 +109,17 @@ def open_path(p: Path) -> None:
     os.startfile(str(p))  # type: ignore[attr-defined]
 
 
+def open_window(*_args) -> None:
+    """Окно pal — отдельным процессом (pywebview хочет свой главный поток)."""
+    from .config import python_gui_exe
+
+    subprocess.Popen(
+        [python_gui_exe(), str(RUN_SCRIPT), "--window"],
+        cwd=str(RUN_SCRIPT.parent),
+        creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+    )
+
+
 def run_tray(srv: Server) -> None:
     import pystray
     from PIL import Image, ImageDraw
@@ -150,11 +161,8 @@ def run_tray(srv: Server) -> None:
         pystray.MenuItem(queue_text, None, enabled=False),
         pystray.MenuItem(model_text, None, enabled=False),
         pystray.Menu.SEPARATOR,
-        pystray.MenuItem(
-            "QR для телефона",
-            lambda: webbrowser.open(f"http://127.0.0.1:{srv.cfg.port}/local/pair"),
-            default=True,
-        ),
+        pystray.MenuItem("Открыть pal", open_window, default=True),
+        pystray.MenuItem("QR для телефона", lambda: webbrowser.open(f"http://127.0.0.1:{srv.cfg.port}/local/pair")),
         pystray.MenuItem("Папка для файлов (inbox)", lambda: open_path(INBOX_DIR)),
         pystray.MenuItem("Папка с записями", lambda: open_path(DATA_DIR)),
         pystray.MenuItem("Последние обработки", pystray.Menu(history_menu)),
@@ -186,7 +194,7 @@ def main() -> None:
 
         ctypes.windll.kernel32.CreateMutexW(None, False, "pal-server-singleton")
         if ctypes.windll.kernel32.GetLastError() == 183:
-            webbrowser.open(f"http://127.0.0.1:{load_config().port}/local/pair")
+            open_window()  # сервер уже работает — просто показываем окно
             return
     srv = Server()
     srv.start()

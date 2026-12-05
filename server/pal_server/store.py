@@ -225,6 +225,14 @@ class Store:
             ).fetchall()
             return [self._row_to_api(r) for r in rows]
 
+    def all_active(self) -> list[dict]:
+        """Все неудалённые записи, новые сверху (для окна на ноуте)."""
+        with self._lock:
+            rows = self._db.execute(
+                "SELECT * FROM recordings WHERE deleted = 0 ORDER BY created_at DESC"
+            ).fetchall()
+            return [self._row_to_api(r) for r in rows]
+
     def counts(self) -> dict:
         with self._lock:
             total = self._db.execute("SELECT COUNT(*) FROM recordings WHERE deleted = 0").fetchone()[0]

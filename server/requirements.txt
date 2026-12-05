@@ -9,3 +9,5 @@ pillow
 qrcode[pil]
 psutil
 httpx
+pywebview
+sounddevice

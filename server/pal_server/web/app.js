@@ -1,0 +1,598 @@
+// Окно pal на ноуте. Без сборки и библиотек: обычный JS.
+// Данные — с локального сервера pal (/local/api), он же синхронизируется с телефоном.
+// Запись с микрофона: через Python (окно pywebview, window.pywebview.api), иначе — через браузер.
+'use strict';
+
+const $ = (sel, el = document) => el.querySelector(sel);
+const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+const icon = (name, w, h, alt = '') => `<img src="/app/icons/${name}.svg" width="${w}" height="${h}" alt="${alt}">`;
+
+// ---------- формат (как app/src/lib/format.ts) ----------
+const MONTHS = ['Января', 'Февраля', 'Марта', 'Апреля', 'Мая', 'Июня', 'Июля', 'Августа', 'Сентября', 'Октября', 'Ноября', 'Декабря'];
+const pad = (n) => String(n).padStart(2, '0');
+const longDate = (ms) => { const d = new Date(ms); return `${d.getDate()} ${MONTHS[d.getMonth()]} ${d.getFullYear()}`; };
+const shortDate = (ms) => { const d = new Date(ms); return `${pad(d.getDate())}/${pad(d.getMonth() + 1)}/${String(d.getFullYear()).slice(2)}`; };
+const clock = (ms) => { const d = new Date(ms); return `${pad(d.getHours())}:${pad(d.getMinutes())}`; };
+function durationHuman(sec) {
+  const s = Math.round(sec || 0);
+  if (s < 60) return `${s}с`;
+  const m = Math.floor(s / 60);
+  if (m < 60) return `${m}м ${s % 60}с`;
+  return `${Math.floor(m / 60)}ч ${m % 60}м`;
+}
+const timerHms = (ms) => { const s = Math.floor(ms / 1000); return `${pad(Math.floor(s / 3600))}:${pad(Math.floor(s / 60) % 60)}:${pad(s % 60)}`; };
+const timerMs = (sec) => { const s = Math.floor(sec || 0); return `${pad(Math.floor(s / 60))}:${pad(s % 60)}`; };
+
+const STATUS = { recorded: 'в очереди..', transcribing: 'распознаю..', queued_laptop: 'ждёт ноут..', processing_laptop: 'улучшение..', error: 'ошибка' };
+const textOf = (r) => (r.transcriptEdited ?? r.transcriptRaw ?? '');
+const titleOf = (r) => r.title || `Запись ${clock(r.createdAt)}`;
+const statusHtml = (r) => {
+  const t = STATUS[r.status];
+  if (!t) return '';
+  return `<span class="status ${r.status === 'error' ? 'error' : ''}">${t}${r.status !== 'error' ? icon('spark', 10, 10) : ''}</span>`;
+};
+
+// ---------- API ----------
+async function api(path, opts = {}) {
+  const res = await fetch(`/local/api${path}`, {
+    ...opts,
+    headers: opts.body && !(opts.body instanceof FormData) ? { 'Content-Type': 'application/json' } : undefined,
+  });
+  if (!res.ok) throw new Error((await res.json().catch(() => ({}))).detail || res.statusText);
+  return res.json();
+}
+
+function toast(msg) {
+  const t = $('#toast');
+  t.textContent = msg;
+  t.classList.remove('hidden');
+  clearTimeout(toast.timer);
+  toast.timer = setTimeout(() => t.classList.add('hidden'), 1800);
+}
+
+async function copyText(text, msg = 'скопировано') {
+  try {
+    await navigator.clipboard.writeText(text);
+  } catch {
+    const ta = document.createElement('textarea');
+    ta.value = text;
+    document.body.appendChild(ta);
+    ta.select();
+    document.execCommand('copy');
+    ta.remove();
+  }
+  toast(msg);
+}
+
+// ---------- состояние ----------
+const state = {
+  view: 'list', // list | detail | settings
+  id: null,
+  recs: [],
+  searching: false,
+  query: '',
+  found: [],
+  selected: null, // Set | null
+  editing: false,
+};
+
+function go(view, id = null) {
+  state.view = view;
+  state.id = id;
+  state.editing = false;
+  if (view !== 'list') { state.searching = false; state.selected = null; }
+  render();
+  $('#screen').scrollTop = 0;
+}
+
+// ---------- список ----------
+function cardHtml(r, selecting) {
+  const sel = selecting ? state.selected.has(r.id) : false;
+  const text = textOf(r);
+  return `<div class="card ${sel ? 'selected' : ''}" data-id="${r.id}">
+    <div class="meta-row">
+      <span class="meta"><span>${shortDate(r.createdAt)}</span><span>${durationHuman(r.durationSec)}</span></span>
+      ${selecting ? (sel ? icon('check-on', 18, 18) : '<span class="select-off"></span>') : statusHtml(r)}
+    </div>
+    <div class="card-title">${esc(titleOf(r))}</div>
+    ${text ? `<div class="card-preview">${esc(text)}</div>` : r.status === 'error' ? `<div class="card-preview muted">${esc(r.errorMessage)}</div>` : ''}
+  </div>`;
+}
+
+function headerHtml() {
+  const sel = state.selected;
+  return `<div class="header">
+    <div class="title">${sel ? `выбрано: ${sel.size}` : 'pal'}</div>
+    <div class="pill">
+      ${sel ? `<button data-act="share" title="Скопировать для Claude">${icon('share', 18.5, 20.5)}</button>` : ''}
+      <button data-act="search" title="Поиск (Ctrl+F)">${icon(state.searching ? 'search-active' : 'search', 18, 18)}</button>
+      <button data-act="settings" title="Настройки">${icon('gear', 19.136, 20)}</button>
+    </div>
+  </div>`;
+}
+
+function renderList() {
+  const selecting = !!state.selected;
+  const cards = state.recs.map((r) => cardHtml(r, selecting)).join('');
+  let html = `${headerHtml()}<div class="cards">${cards || '<div class="empty">записей пока нет — нажми на микрофон</div>'}</div>`;
+  if (state.searching) {
+    html += `<div class="search-layer" id="search-layer">
+      ${headerHtml()}
+      <div class="search-field">${icon('search-field', 18, 18)}<input id="q" placeholder="поиск" value="${esc(state.query)}" autocomplete="off"></div>
+      <div class="cards">${state.found.map((r) => cardHtml(r, false)).join('')}</div>
+    </div>`;
+  }
+  $('#screen').innerHTML = html;
+  if (state.searching) {
+    const q = $('#q');
+    q.focus();
+    q.setSelectionRange(q.value.length, q.value.length);
+  }
+}
+
+// ---------- запись детально ----------
+let player = null; // { audio, id }
+
+function renderDetail() {
+  const r = state.recs.find((x) => x.id === state.id) || state.detail;
+  if (!r) {
+    $('#screen').innerHTML = `<div class="header"><button data-act="back">${icon('back-button', 38, 38)}</button></div><div class="empty">Запись не найдена.</div>`;
+    return;
+  }
+  state.detail = r;
+  const text = textOf(r);
+  const busy = ['recorded', 'transcribing', 'queued_laptop', 'processing_laptop'].includes(r.status);
+  const quote = (r.quotes || []).find((q) => q.pinned) || (r.quotes || [])[0];
+  const edited = r.transcriptEdited !== null && r.transcriptEdited !== undefined;
+  const e = state.editing;
+
+  $('#screen').innerHTML = `<div class="detail">
+    <div class="header" style="margin-bottom:0">
+      <button data-act="back" title="Назад (Esc)">${icon('back-button', 38, 38)}</button>
+      <div class="header-date">${longDate(r.createdAt).toLowerCase()}</div>
+      <button class="round38" data-act="settings" title="Настройки">${icon('gear-detail', 19.136, 20)}</button>
+    </div>
+
+    <div class="block">
+      <div class="meta-row"><span class="meta">${shortDate(r.createdAt)}</span>${statusHtml(r)}</div>
+      ${e ? `<input id="ed-title" class="editable h18" value="${esc(titleOf(r))}">` : `<div class="h18" style="user-select:text">${esc(titleOf(r))}</div>`}
+      ${(r.bullets || []).length ? `<div class="body14">${r.bullets.map((b) => `— ${esc(b)}`).join('\n')}</div>` : ''}
+      ${quote ? `<div class="h18">«${esc(quote.text)}»</div>` : ''}
+    </div>
+
+    <div class="player" id="player">
+      <button class="play" data-act="play">${icon('player-play', 32, 32, 'Играть')}</button>
+      <div class="track" id="track">
+        <div class="bg"></div><div class="fill" style="width:3px"></div>
+        ${(r.moments || []).map((m) => `<div class="moment" style="left:${r.durationSec ? (m / r.durationSec) * 100 : 0}%"></div>`).join('')}
+        <div class="dot" style="left:0"></div>
+      </div>
+      <div class="time" id="ptime">${timerMs(r.durationSec)}</div>
+    </div>
+
+    <div class="block">
+      <div class="h18">Полная расшифровка</div>
+      ${edited && !e ? '<span class="link" data-act="revert">правлено · вернуть как сказано</span>' : ''}
+      ${r.status === 'error' ? `<div class="body14" style="color:var(--danger)">Не получилось распознать: ${esc(r.errorMessage)}</div>` : ''}
+      ${e ? `<textarea id="ed-text" class="editable body14">${esc(text)}</textarea>`
+        : text ? `<div class="body14">${esc(text)}</div>`
+        : busy ? '<div class="body14 muted">распознаю текст…</div>'
+        : '<div class="body14 muted">тишина — текста нет</div>'}
+    </div>
+
+    <div class="actions">
+      ${e ? `<button class="btn main" data-act="save-edit">готово</button><button class="btn" data-act="cancel-edit">отмена</button>`
+        : `<button class="btn" data-act="edit" ${busy ? 'disabled' : ''}>редактировать</button>
+           <button class="btn main" data-act="claude" ${text ? '' : 'disabled'}>для Claude</button>
+           <button class="btn" data-act="copy" ${text ? '' : 'disabled'}>копировать</button>
+           <button class="btn" data-act="reprocess" ${busy || !r.hasAudio ? 'disabled' : ''}>распознать заново</button>
+           <button class="btn danger" data-act="delete">удалить</button>`}
+    </div>
+  </div>`;
+
+  setupPlayer(r);
+}
+
+function setupPlayer(r) {
+  if (!player || player.id !== r.id) {
+    if (player) player.audio.pause();
+    player = r.hasAudio ? { id: r.id, audio: new Audio(`/local/api/recordings/${r.id}/audio`) } : null;
+  }
+  const el = $('#player');
+  if (!player) { el.style.opacity = 0.5; return; }
+  const a = player.audio;
+  const dur = () => (Number.isFinite(a.duration) && a.duration > 0 ? a.duration : r.durationSec || 0);
+  const paint = () => {
+    const p = dur() ? Math.min(1, a.currentTime / dur()) : 0;
+    const track = $('#track');
+    if (!track) return;
+    $('.fill', track).style.width = `max(3px, ${p * 100}%)`;
+    $('.dot', track).style.left = `calc(${p * 100}% - 3px)`;
+    $('#ptime').textContent = timerMs(a.paused && !a.currentTime ? dur() : a.currentTime);
+    $('[data-act="play"]').innerHTML = a.paused ? icon('player-play', 32, 32, 'Играть') : '<span class="pause"><i></i><i></i></span>';
+  };
+  a.ontimeupdate = paint;
+  a.onplay = paint;
+  a.onpause = paint;
+  a.onended = () => { a.currentTime = 0; paint(); };
+  $('#track').onclick = (ev) => {
+    const box = ev.currentTarget.getBoundingClientRect();
+    a.currentTime = Math.max(0, Math.min(1, (ev.clientX - box.left) / box.width)) * dur();
+    paint();
+  };
+  paint();
+}
+
+// ---------- настройки ----------
+async function renderSettings() {
+  let st = {};
+  try { st = await api('/status'); } catch { /* сервер перезапускается */ }
+  $('#screen').innerHTML = `<div class="settings">
+    <div class="header" style="margin-bottom:8px">
+      <button data-act="back">${icon('back-button', 38, 38)}</button>
+      <div class="header-date">настройки</div>
+      <span style="width:38px"></span>
+    </div>
+    <div class="block">
+      <div class="h18">Телефон</div>
+      <div class="row"><div>Tailscale<div class="hint">${st.pairingUrl ? esc(st.pairingUrl) : 'не найден — запусти Tailscale'}</div></div>
+        <button class="btn" data-act="qr">QR для телефона</button></div>
+      <div class="small">Записи с ноута уходят на телефон, а с телефона — сюда, сами, когда оба в сети.</div>
+    </div>
+    <div class="block">
+      <div class="h18">Распознавание на ноуте</div>
+      <div class="row"><div>Модель<div class="hint">${esc(st.model || '—')} · ${esc((st.device || 'cpu').toUpperCase())}</div></div></div>
+      <div class="row"><div>Очередь<div class="hint">${st.queue ?? '—'}${st.processing ? ' · сейчас распознаю' : ''}</div></div></div>
+      ${(st.history || []).length ? `<div class="small">${st.history.map(esc).join('<br>')}</div>` : ''}
+    </div>
+    <div class="block">
+      <div class="h18">Горячие клавиши</div>
+      <div class="small">Пробел — начать запись · во время записи: пробел — пауза, Enter — сохранить, M — момент, Esc — выбросить<br>
+      Ctrl+F — поиск · Esc — назад · долгое нажатие или Ctrl+клик по карточке — выбрать несколько</div>
+    </div>
+  </div>`;
+}
+
+function render() {
+  if (state.view === 'list') renderList();
+  else if (state.view === 'detail') renderDetail();
+  else void renderSettings();
+}
+
+// ---------- загрузка и обновление ----------
+async function refresh() {
+  try {
+    const { recordings } = await api('/recordings');
+    const changed = JSON.stringify(recordings) !== JSON.stringify(state.recs);
+    state.recs = recordings;
+    if (state.searching && state.query.trim()) {
+      state.found = (await api(`/recordings?q=${encodeURIComponent(state.query.trim())}`)).recordings;
+    }
+    if (!changed) return;
+    // не мешаем, пока что-то печатают
+    if (state.view === 'list' && !state.searching) renderList();
+    if (state.view === 'detail' && !state.editing) renderDetail();
+  } catch {
+    /* сервер недоступен — попробуем позже */
+  }
+}
+
+// ---------- клики ----------
+let pressTimer = null;
+let longPressed = false;
+
+document.addEventListener('pointerdown', (e) => {
+  const card = e.target.closest('.card');
+  if (!card || state.view !== 'list' || e.target.closest('#search-layer')) return;
+  longPressed = false;
+  pressTimer = setTimeout(() => { longPressed = true; toggleSelect(card.dataset.id); }, 450);
+});
+document.addEventListener('pointerup', () => clearTimeout(pressTimer));
+document.addEventListener('pointerleave', () => clearTimeout(pressTimer));
+
+function toggleSelect(id) {
+  const s = new Set(state.selected || []);
+  if (s.has(id)) s.delete(id); else s.add(id);
+  state.selected = s.size ? s : null;
+  renderList();
+}
+
+document.addEventListener('click', async (e) => {
+  const card = e.target.closest('.card');
+  if (card) {
+    if (longPressed) { longPressed = false; return; }
+    if (state.selected || e.ctrlKey) return toggleSelect(card.dataset.id);
+    return go('detail', card.dataset.id);
+  }
+  if (e.target.id === 'search-layer') { state.searching = false; state.query = ''; return renderList(); }
+  const act = e.target.closest('[data-act]')?.dataset.act;
+  if (!act) return;
+  const r = state.detail;
+  try {
+    switch (act) {
+      case 'search':
+        state.searching = !state.searching;
+        state.query = '';
+        state.found = [];
+        return renderList();
+      case 'settings': return go('settings');
+      case 'back': return go('list');
+      case 'share': {
+        const { text } = await api(`/claude?ids=${[...state.selected].join(',')}`);
+        return copyText(text, 'скопировано для Claude');
+      }
+      case 'qr': return void window.open('/local/pair', '_blank');
+      case 'play':
+        if (!player) return;
+        if (player.audio.paused) await player.audio.play(); else player.audio.pause();
+        return;
+      case 'edit': state.editing = true; return renderDetail();
+      case 'cancel-edit': state.editing = false; return renderDetail();
+      case 'save-edit': {
+        const title = $('#ed-title').value.trim();
+        const text = $('#ed-text').value;
+        const body = {};
+        if (title && title !== titleOf(r)) body.title = title;
+        if (text !== textOf(r)) body.transcriptEdited = text;
+        if (Object.keys(body).length) state.detail = await api(`/recordings/${r.id}`, { method: 'PATCH', body: JSON.stringify(body) });
+        state.editing = false;
+        await refresh();
+        renderDetail();
+        return toast('сохранено');
+      }
+      case 'revert':
+        await api(`/recordings/${r.id}`, { method: 'PATCH', body: JSON.stringify({ revertTranscript: true }) });
+        await refresh();
+        return renderDetail();
+      case 'claude': {
+        const { text } = await api(`/claude?ids=${r.id}`);
+        return copyText(text, 'скопировано для Claude');
+      }
+      case 'copy': return copyText(textOf(r));
+      case 'reprocess':
+        await api(`/recordings/${r.id}/reprocess`, { method: 'POST' });
+        toast('распознаю на ноуте');
+        return refresh();
+      case 'delete':
+        if (!confirm('Удалить запись? Аудио и текст удалятся и с телефона.')) return;
+        await api(`/recordings/${r.id}`, { method: 'PATCH', body: JSON.stringify({ deleted: true }) });
+        if (player) { player.audio.pause(); player = null; }
+        await refresh();
+        return go('list');
+    }
+  } catch (err) {
+    toast(`ошибка: ${err.message}`);
+  }
+});
+
+document.addEventListener('input', async (e) => {
+  if (e.target.id !== 'q') return;
+  state.query = e.target.value;
+  const q = state.query.trim();
+  state.found = q ? (await api(`/recordings?q=${encodeURIComponent(q)}`)).recordings : [];
+  if (state.query.trim() !== q) return; // уже напечатали дальше
+  const layer = $('#search-layer .cards');
+  if (layer) layer.innerHTML = state.found.map((r) => cardHtml(r, false)).join('');
+});
+
+// ---------- запись ----------
+// Бэкенд записи: Python в окне pywebview (sounddevice) или браузерный MediaRecorder.
+const recorder = {
+  backend: null,
+  phase: 'idle', // idle | recording | paused | saving
+  startedAt: 0,
+  elapsedBefore: 0, // мс до последней паузы
+  resumedAt: 0,
+  moments: [],
+  levels: Array(33).fill(0),
+};
+
+const pyApi = () => window.pywebview && window.pywebview.api;
+
+// окно без рамки: свои кнопки «свернуть» / «закрыть» появляются только внутри окна pal
+function setupChrome() {
+  const api = pyApi();
+  if (!api || !api.win_close) return;
+  $('#chrome').classList.remove('hidden');
+  $('#win-min').onclick = () => api.win_minimize();
+  $('#win-close').onclick = () => api.win_close();
+}
+window.addEventListener('pywebviewready', setupChrome);
+setTimeout(setupChrome, 0);
+
+// браузерный запасной вариант
+const web = {
+  stream: null, rec: null, chunks: [], analyser: null, buf: null,
+  async start() {
+    this.stream = await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1 } });
+    const ctx = new AudioContext();
+    const src = ctx.createMediaStreamSource(this.stream);
+    this.analyser = ctx.createAnalyser();
+    this.analyser.fftSize = 1024;
+    this.buf = new Float32Array(this.analyser.fftSize);
+    src.connect(this.analyser);
+    this.chunks = [];
+    this.rec = new MediaRecorder(this.stream, { mimeType: 'audio/webm;codecs=opus' });
+    this.rec.ondataavailable = (ev) => ev.data.size && this.chunks.push(ev.data);
+    this.rec.start(1000);
+  },
+  pause() { this.rec.pause(); },
+  resume() { this.rec.resume(); },
+  level() {
+    if (!this.analyser) return 0;
+    this.analyser.getFloatTimeDomainData(this.buf);
+    let sum = 0;
+    for (const v of this.buf) sum += v * v;
+    const db = 20 * Math.log10(Math.sqrt(sum / this.buf.length) + 1e-9);
+    return Math.pow((Math.max(-55, Math.min(0, db)) + 55) / 55, 1.6);
+  },
+  async stop(save, meta) {
+    const done = new Promise((res) => { this.rec.onstop = res; });
+    this.rec.stop();
+    await done;
+    this.stream.getTracks().forEach((t) => t.stop());
+    if (!save) return null;
+    const fd = new FormData();
+    fd.append('meta', JSON.stringify(meta));
+    fd.append('audio', new Blob(this.chunks, { type: 'audio/webm' }), 'rec.webm');
+    return api('/record', { method: 'POST', body: fd });
+  },
+};
+
+const py = {
+  start: () => pyApi().start(),
+  pause: () => pyApi().pause(),
+  resume: () => pyApi().resume(),
+  level: () => pyApi().level(),
+  stop: (save, meta) => pyApi().stop(save, meta),
+};
+
+function elapsed() {
+  if (recorder.phase === 'recording') return recorder.elapsedBefore + (Date.now() - recorder.resumedAt);
+  return recorder.elapsedBefore;
+}
+
+function paintRec() {
+  const rec = $('#rec');
+  rec.classList.toggle('hidden', recorder.phase === 'idle');
+  rec.classList.toggle('paused', recorder.phase !== 'recording');
+  $('#band').classList.toggle('hidden', recorder.phase !== 'idle');
+  $('#rec-pause').classList.toggle('hidden', recorder.phase !== 'recording');
+  $('#rec-resume').classList.toggle('hidden', recorder.phase === 'recording');
+  $('#timer-dot').classList.toggle('blink', recorder.phase === 'paused');
+  const m = recorder.moments.length;
+  $('#timer').textContent = recorder.phase === 'saving' ? 'сохраняю…' : `${timerHms(elapsed())}${m ? `  ·  момент ×${m}` : ''}`;
+}
+
+const DESIGN = [20.4, 33.5, 48.1, 30.6, 56.9, 70, 45.2, 25.1, 36.5, 17.5, 10.2, 16, 29.2, 43.8, 27.7, 52.5, 64.2, 39.4, 23.3, 11.7, 7.3, 13.1, 26.3, 40.8, 59.8, 46.7, 32.1, 51, 35, 19, 27.7, 16, 10.2];
+const wave = $('#wave');
+wave.innerHTML = DESIGN.map(() => '<i></i>').join('');
+function paintWave() {
+  const bars = wave.children;
+  for (let i = 0; i < bars.length; i++) {
+    const v = recorder.levels[i] || 0;
+    bars[i].style.height = `${Math.min(70, 5 + v * Math.max(DESIGN[i] * 1.25, 20))}px`;
+  }
+  const lvl = recorder.levels.slice(-4).reduce((a, b) => a + b, 0) / 4;
+  $('.blobs').style.setProperty('--lvl', recorder.phase === 'recording' ? lvl.toFixed(3) : '0');
+}
+
+let tick = null;
+async function loop() {
+  if (recorder.phase === 'recording') {
+    try {
+      const l = await recorder.backend.level();
+      recorder.levels = [...recorder.levels.slice(1), Number(l) || 0];
+    } catch { /* ignore */ }
+  }
+  paintWave();
+  paintRec();
+}
+
+async function startRecording() {
+  if (recorder.phase !== 'idle') return;
+  $('#band-msg').textContent = '';
+  recorder.backend = pyApi() ? py : web;
+  try {
+    const res = await recorder.backend.start();
+    if (res && res.error) throw new Error(res.error);
+  } catch (err) {
+    $('#band-msg').textContent = `запись не началась: ${err.message || err}`;
+    return;
+  }
+  recorder.phase = 'recording';
+  recorder.startedAt = Date.now();
+  recorder.resumedAt = Date.now();
+  recorder.elapsedBefore = 0;
+  recorder.moments = [];
+  recorder.levels = Array(33).fill(0);
+  tick = setInterval(loop, 90);
+  paintRec();
+}
+
+function pauseRecording() {
+  if (recorder.phase !== 'recording') return;
+  recorder.backend.pause();
+  recorder.elapsedBefore = elapsed();
+  recorder.phase = 'paused';
+  paintRec();
+}
+
+function resumeRecording() {
+  if (recorder.phase !== 'paused') return;
+  recorder.backend.resume();
+  recorder.resumedAt = Date.now();
+  recorder.phase = 'recording';
+  paintRec();
+}
+
+function markMoment() {
+  if (recorder.phase !== 'recording' && recorder.phase !== 'paused') return;
+  recorder.moments.push(Math.round(elapsed() / 100) / 10);
+  wave.classList.add('flash');
+  setTimeout(() => wave.classList.remove('flash'), 250);
+  paintRec();
+}
+
+async function finishRecording(save) {
+  if (recorder.phase !== 'recording' && recorder.phase !== 'paused') return;
+  if (!save && !confirm('Выбросить запись? Она не сохранится.')) return;
+  const durationSec = elapsed() / 1000;
+  recorder.phase = 'saving';
+  paintRec();
+  try {
+    const rec = await recorder.backend.stop(save, { createdAt: recorder.startedAt, durationSec, moments: recorder.moments });
+    if (rec && rec.error) throw new Error(rec.error);
+    if (save && rec && rec.id) {
+      await refresh();
+      go('detail', rec.id);
+    }
+  } catch (err) {
+    toast(`не удалось сохранить: ${err.message || err}`);
+  } finally {
+    clearInterval(tick);
+    recorder.phase = 'idle';
+    recorder.levels = Array(33).fill(0);
+    paintWave();
+    paintRec();
+  }
+}
+
+$('#mic').onclick = startRecording;
+$('#rec-pause').onclick = pauseRecording;
+$('#rec-resume').onclick = resumeRecording;
+$('#rec-save').onclick = () => finishRecording(true);
+$('#rec-discard').onclick = () => finishRecording(false);
+wave.onclick = markMoment;
+
+document.addEventListener('keydown', (e) => {
+  const typing = ['INPUT', 'TEXTAREA'].includes(document.activeElement?.tagName);
+  if (recorder.phase !== 'idle') {
+    if (e.code === 'Space') { e.preventDefault(); recorder.phase === 'recording' ? pauseRecording() : resumeRecording(); }
+    else if (e.key === 'Enter') { e.preventDefault(); finishRecording(true); }
+    else if (e.key.toLowerCase() === 'm' || e.key.toLowerCase() === 'ь') markMoment();
+    else if (e.key === 'Escape') finishRecording(false);
+    return;
+  }
+  if (e.ctrlKey && e.key.toLowerCase() === 'f' || e.ctrlKey && e.key.toLowerCase() === 'а') {
+    e.preventDefault();
+    if (state.view !== 'list') go('list');
+    state.searching = true;
+    return renderList();
+  }
+  if (typing) {
+    if (e.key === 'Escape' && state.searching) { state.searching = false; state.query = ''; renderList(); }
+    return;
+  }
+  if (e.code === 'Space') { e.preventDefault(); startRecording(); }
+  else if (e.key === 'Escape') {
+    if (state.selected) { state.selected = null; renderList(); }
+    else if (state.searching) { state.searching = false; renderList(); }
+    else if (state.view !== 'list') go('list');
+  }
+});
+
+// ---------- старт ----------
+render();
+void refresh().then(render);
+setInterval(refresh, 3000);

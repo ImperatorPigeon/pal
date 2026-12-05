@@ -151,4 +151,7 @@ display:flex;flex-direction:column;align-items:center;justify-content:center;min
 <div style="color:#888">{url}</div></body>"""
         )
 
+    from .local_api import register_local
+
+    register_local(app, store, worker, cfg, lambda: {"pairingUrl": pairing_url()})
     return app
