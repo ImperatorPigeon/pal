@@ -54,7 +54,8 @@
       "expo-sqlite",
       "expo-sharing",
       "expo-router",
-      "expo-asset"
+      "expo-asset",
+      "expo-font"
     ]
   }
 }
