@@ -1,0 +1,21 @@
+# Python
+__pycache__/
+*.pyc
+.venv/
+server/.venv/
+server/data/
+server/test_audio/
+*.log
+
+# личные данные — никогда в git
+*.m4a
+*.wav
+*.mp3
+*.ogg
+*.flac
+.env
+
+# ОС / редакторы
+.DS_Store
+Thumbs.db
+.vscode/

@@ -1,0 +1,88 @@
+# Сборка iOS-приложения без подписи → .ipa для AltStore / Sideloadly.
+# Запускается только вручную: GitHub → Actions → "iOS build" → Run workflow.
+name: iOS build
+
+on:
+  workflow_dispatch:
+    inputs:
+      configuration:
+        description: "Release — JS внутри приложения, работает без ноута. Debug — dev client, JS грузится с Metro на ноуте."
+        type: choice
+        options: [Release, Debug]
+        default: Release
+
+concurrency:
+  group: ios-build
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: macos-latest
+    timeout-minutes: 60
+    defaults:
+      run:
+        working-directory: app
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Выбрать самый свежий стабильный Xcode
+        run: |
+          XC=$(ls -d /Applications/Xcode_*.app | grep -viE 'beta|rc' | sort -V | tail -1)
+          echo "Xcode: $XC"
+          sudo xcode-select -s "$XC"
+          xcodebuild -version
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: app/package-lock.json
+
+      - name: npm ci
+        run: npm ci
+
+      - name: expo prebuild (генерирует папку ios/)
+        run: npx expo prebuild --platform ios --clean
+        env:
+          CI: 1
+
+      - name: xcodebuild archive (без подписи)
+        run: |
+          set -o pipefail
+          WS=$(ls -d ios/*.xcworkspace | head -1)
+          SCHEME=$(basename "$WS" .xcworkspace)
+          echo "workspace=$WS scheme=$SCHEME"
+          mkdir -p build
+          xcodebuild \
+            -workspace "$WS" \
+            -scheme "$SCHEME" \
+            -configuration "${{ inputs.configuration }}" \
+            -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
+            -archivePath "$PWD/build/app.xcarchive" \
+            archive \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
+            | tee build/xcodebuild.log | grep -E "error:|\*\* ARCHIVE|BUILD (SUCCEEDED|FAILED)" || true
+          test -d build/app.xcarchive/Products/Applications
+
+      - name: Упаковать в .ipa
+        run: |
+          APP=$(ls -d build/app.xcarchive/Products/Applications/*.app | head -1)
+          rm -rf build/Payload && mkdir -p build/Payload
+          cp -R "$APP" build/Payload/
+          cd build && zip -qry "pal-${{ inputs.configuration }}.ipa" Payload
+          ls -lh *.ipa
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pal-${{ inputs.configuration }}-ipa
+          path: app/build/*.ipa
+          retention-days: 14
+
+      - name: Лог сборки при ошибке
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: xcodebuild-log
+          path: app/build/xcodebuild.log
+          if-no-files-found: ignore
