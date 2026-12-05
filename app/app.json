@@ -61,7 +61,8 @@
       "expo-asset",
       "expo-font",
       "expo-background-task",
-      ["llama.rn", { "enableEntitlements": false, "enableOpenCLAndHexagon": false }]
+      ["llama.rn", { "enableEntitlements": false, "enableOpenCLAndHexagon": false }],
+      "./plugins/withPalIntents.js"
     ]
   }
 }
