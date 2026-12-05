@@ -4,6 +4,7 @@ import { Alert, ScrollView, StyleSheet, Switch, Text, TextInput, View } from 're
 import { router } from 'expo-router';
 import { ExpoSpeechRecognitionModule } from 'expo-speech-recognition';
 import { audioDirSizeBytes } from '../audio/files';
+import { checkAndInstall, currentVersion } from '../lib/appUpdate';
 import { askNotifyPermission } from '../lib/notify';
 import { LOCALE } from '../audio/transcribe';
 import { Glass } from '../components/Glass';
@@ -63,6 +64,31 @@ const LAPTOP_STATUS: Record<LaptopStatus, string> = {
   checking: 'проверяю…',
 };
 
+/** «Проверить обновления»: новая версия приложения с GitHub, сразу ставится (приложение перезапускается). */
+function AppUpdateRow() {
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState<string | null>(null);
+  const onCheck = async () => {
+    setBusy(true);
+    setMsg('проверяю…');
+    try {
+      const r = await checkAndInstall();
+      setMsg(r === 'none' ? 'обновлений нет' : r === 'unavailable' ? 'в этой сборке обновления не работают' : 'ставлю…');
+    } catch (e) {
+      setMsg(`не вышло: ${e instanceof Error ? e.message : String(e)}`);
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <Group title="Приложение">
+      <Row label="Версия" hint={msg ?? currentVersion()}>
+        <Pill title={busy ? '…' : 'проверить обновления'} variant="light" disabled={busy} onPress={() => void onCheck()} />
+      </Row>
+    </Group>
+  );
+}
+
 export default function SettingsScreen() {
   const { data: settings } = useLiveQuery<Settings>(getSettings, [], DEFAULT_SETTINGS);
   const laptop = useLaptop();
@@ -108,6 +134,8 @@ export default function SettingsScreen() {
           <Text style={type.headerDate}>Настройки</Text>
           <View style={{ width: layout.headerButton }} />
         </View>
+
+        <AppUpdateRow />
 
         <Group title="Распознавание">
         <Row label="Язык" hint="пока только русский">

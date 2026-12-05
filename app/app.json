@@ -8,6 +8,12 @@
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "dark",
     "backgroundColor": "#000000",
+    "runtimeVersion": "1",
+    "updates": {
+      "url": "https://raw.githubusercontent.com/ImperatorPigeon/pal/updates/ios/manifest.json",
+      "checkAutomatically": "NEVER",
+      "fallbackToCacheTimeout": 0
+    },
     "ios": {
       "bundleIdentifier": "com.local.pal",
       "supportsTablet": false,
