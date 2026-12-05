@@ -4,6 +4,7 @@ import { Linking, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { BAR_COUNT, Waveform } from './Waveform';
 import { useRecorder } from '../audio/recorder';
+import { useLaptop } from '../sync/sync';
 import { timerHms } from '../lib/format';
 import { colors, fonts, layout, type } from '../theme';
 import NavPlay from '../../assets/design/nav-button-play.svg';
@@ -13,6 +14,7 @@ import DotPink10 from '../../assets/design/dot-pink-10.svg';
 export function RecorderBar() {
   const insets = useSafeAreaInsets();
   const r = useRecorder();
+  const laptop = useLaptop();
   const active = r.phase === 'recording' || r.phase === 'paused';
   const [flash, setFlash] = useState(false);
   const [blink, setBlink] = useState(true);
@@ -59,8 +61,16 @@ export function RecorderBar() {
     );
   } else if (r.phase === 'saving') {
     caption = <Text style={s.caption}>сохраняю…</Text>;
+  } else if (laptop.status === 'online' || laptop.status === 'offline') {
+    // индикатор ноута: розовая точка — онлайн, серая — офлайн (записи копятся в очереди)
+    caption = (
+      <View style={s.timerRow}>
+        <View style={[s.laptopDot, laptop.status === 'online' && { backgroundColor: colors.accent }]} />
+        <Text style={s.caption}>ноут</Text>
+      </View>
+    );
   } else {
-    caption = <Text style={s.caption}>нажми ▶, чтобы записать · тап по волне — «момент»</Text>;
+    caption = null;
   }
 
   return (
@@ -129,5 +139,6 @@ const s = StyleSheet.create({
   captionWrap: { minHeight: 14, justifyContent: 'center' },
   timerRow: { flexDirection: 'row', alignItems: 'center', gap: 4 },
   caption: { fontFamily: fonts.regular, fontSize: 12, color: colors.muted },
+  laptopDot: { width: 6, height: 6, borderRadius: 3, backgroundColor: colors.muted },
   captionWarn: { fontFamily: fonts.regular, fontSize: 12, color: colors.accent, textAlign: 'center' },
 });

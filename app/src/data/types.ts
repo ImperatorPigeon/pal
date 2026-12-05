@@ -39,6 +39,7 @@ export type Recording = {
   processedBy: ProcessedBy;
   manualFields: EditableField[];
   errorMessage: string | null;
+  fieldTimes: Record<string, number>; // время изменения каждого поля — для слияния с ноутом
 };
 
 export type DictionaryWord = { id: string; word: string; updatedAt: number };

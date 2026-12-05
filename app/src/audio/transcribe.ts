@@ -5,6 +5,7 @@ import { listByStatus, updateRecording } from '../data/recordings';
 import { getSettings } from '../data/settings';
 import type { Segment } from '../data/types';
 import { audioUri } from './files';
+import { syncNow } from '../sync/sync';
 
 export const LOCALE = 'ru-RU';
 
@@ -105,6 +106,7 @@ export async function processQueue(): Promise<void> {
     }
   } finally {
     running = false;
+    void syncNow(); // текст готов — сразу отправляем на ноут
   }
 }
 

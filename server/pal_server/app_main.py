@@ -1,0 +1,200 @@
+"""Запуск: сервер (на Tailscale-адресе + локально 127.0.0.1) и значок в трее."""
+from __future__ import annotations
+
+import logging
+import os
+import subprocess
+import sys
+import threading
+import time
+import webbrowser
+from logging.handlers import RotatingFileHandler
+from pathlib import Path
+
+import uvicorn
+
+from .api import create_app
+from .config import DATA_DIR, INBOX_DIR, LOG_PATH, load_config
+from .net import tailscale_ip
+from .store import Store
+from .worker import Worker
+
+log = logging.getLogger("pal")
+RUN_KEY = r"Software\Microsoft\Windows\CurrentVersion\Run"
+RUN_NAME = "pal"
+RUN_SCRIPT = Path(__file__).resolve().parent.parent / "run.py"
+
+
+def setup_logging() -> None:
+    handler = RotatingFileHandler(LOG_PATH, maxBytes=1_000_000, backupCount=2, encoding="utf-8")
+    logging.basicConfig(
+        level=logging.INFO,
+        format="%(asctime)s %(levelname)s %(name)s: %(message)s",
+        handlers=[handler, logging.StreamHandler(sys.stdout)] if sys.stdout else [handler],
+    )
+
+
+class Server:
+    def __init__(self) -> None:
+        self.cfg = load_config()
+        self.store = Store()
+        self.worker = Worker(self.store, self.cfg)
+        self.ts_ip: str | None = None
+        self.app = create_app(self.store, self.worker, self.cfg, self.pairing_url)
+        self._servers: list[uvicorn.Server] = []
+
+    def pairing_url(self) -> str | None:
+        host = self.cfg.bind_override or self.ts_ip
+        return f"http://{host}:{self.cfg.port}" if host else None
+
+    def _serve(self, host: str) -> None:
+        # log_config=None: под pythonw нет консоли (sys.stderr = None), пишем только в наш лог-файл
+        config = uvicorn.Config(
+            self.app, host=host, port=self.cfg.port, log_level="warning", access_log=False, log_config=None
+        )
+        server = uvicorn.Server(config)
+        self._servers.append(server)
+        threading.Thread(target=server.run, name=f"uvicorn-{host}", daemon=True).start()
+        log.info("слушаю http://%s:%d", host, self.cfg.port)
+
+    def start(self) -> None:
+        self.worker.start()
+        self._serve("127.0.0.1")  # страница с QR и проверка с самого ноута
+        if self.cfg.bind_override and self.cfg.bind_override != "127.0.0.1":
+            self._serve(self.cfg.bind_override)
+        threading.Thread(target=self._watch_tailscale, name="pal-tailscale", daemon=True).start()
+
+    def _watch_tailscale(self) -> None:
+        # Сервер для телефона поднимается, только когда появляется адрес Tailscale (100.x). Никакого 0.0.0.0.
+        while True:
+            ip = tailscale_ip()
+            if ip and ip != self.ts_ip:
+                if self.ts_ip:
+                    log.warning("адрес Tailscale сменился %s → %s, перезапусти pal", self.ts_ip, ip)
+                else:
+                    self.ts_ip = ip
+                    if ip != self.cfg.bind_override:
+                        self._serve(ip)
+            time.sleep(15)
+
+
+# --- автозапуск через HKCU\...\Run ---
+def autostart_enabled() -> bool:
+    import winreg
+
+    try:
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, RUN_KEY) as k:
+            winreg.QueryValueEx(k, RUN_NAME)
+            return True
+    except OSError:
+        return False
+
+
+def set_autostart(on: bool) -> None:
+    import winreg
+
+    from .config import python_gui_exe
+
+    with winreg.OpenKey(winreg.HKEY_CURRENT_USER, RUN_KEY, 0, winreg.KEY_SET_VALUE) as k:
+        if on:
+            winreg.SetValueEx(k, RUN_NAME, 0, winreg.REG_SZ, f'"{python_gui_exe()}" "{RUN_SCRIPT}"')
+        else:
+            try:
+                winreg.DeleteValue(k, RUN_NAME)
+            except OSError:
+                pass
+
+
+def open_path(p: Path) -> None:
+    os.startfile(str(p))  # type: ignore[attr-defined]
+
+
+def run_tray(srv: Server) -> None:
+    import pystray
+    from PIL import Image, ImageDraw
+
+    def make_icon(busy: bool) -> Image.Image:
+        img = Image.new("RGBA", (64, 64), (0, 0, 0, 0))
+        d = ImageDraw.Draw(img)
+        d.rounded_rectangle((0, 0, 63, 63), radius=14, fill=(0, 0, 0, 255))
+        d.ellipse((10, 10, 54, 54), fill=(242, 121, 206, 255) if not busy else (255, 255, 255, 255))
+        d.rounded_rectangle((24, 26, 29, 34), radius=2, fill=(255, 255, 255, 255) if not busy else (0, 0, 0, 255))
+        d.rounded_rectangle((34, 26, 39, 34), radius=2, fill=(255, 255, 255, 255) if not busy else (0, 0, 0, 255))
+        return img
+
+    idle_img, busy_img = make_icon(False), make_icon(True)
+
+    def status_text(_=None) -> str:
+        return f"Tailscale: {srv.ts_ip}" if srv.ts_ip else "Tailscale: не найден"
+
+    def queue_text(_=None) -> str:
+        cur = srv.worker.current
+        q = srv.worker.queue_length()
+        return f"Очередь: {q}" + (f" · сейчас {cur[:8]}" if cur else "")
+
+    def model_text(_=None) -> str:
+        return f"Модель: {srv.cfg.asr_model} · {srv.worker.device.upper()}"
+
+    def history_menu():
+        items = list(srv.worker.history) or ["пока ничего"]
+        return [pystray.MenuItem(h, None, enabled=False) for h in items[:10]]
+
+    def toggle_autostart(icon, item):
+        set_autostart(not autostart_enabled())
+
+    def quit_app(icon, item):
+        icon.stop()
+
+    menu = pystray.Menu(
+        pystray.MenuItem(status_text, None, enabled=False),
+        pystray.MenuItem(queue_text, None, enabled=False),
+        pystray.MenuItem(model_text, None, enabled=False),
+        pystray.Menu.SEPARATOR,
+        pystray.MenuItem(
+            "QR для телефона",
+            lambda: webbrowser.open(f"http://127.0.0.1:{srv.cfg.port}/local/pair"),
+            default=True,
+        ),
+        pystray.MenuItem("Папка для файлов (inbox)", lambda: open_path(INBOX_DIR)),
+        pystray.MenuItem("Папка с записями", lambda: open_path(DATA_DIR)),
+        pystray.MenuItem("Последние обработки", pystray.Menu(history_menu)),
+        pystray.MenuItem("Лог", lambda: open_path(LOG_PATH)),
+        pystray.Menu.SEPARATOR,
+        pystray.MenuItem("Запускать с Windows", toggle_autostart, checked=lambda item: autostart_enabled()),
+        pystray.MenuItem("Выход", quit_app),
+    )
+    icon = pystray.Icon("pal", idle_img, "pal", menu)
+
+    def refresh():
+        while True:
+            busy = srv.worker.current is not None
+            icon.icon = busy_img if busy else idle_img
+            icon.title = f"pal · {status_text()} · {queue_text()}"
+            time.sleep(2)
+
+    threading.Thread(target=refresh, daemon=True).start()
+    icon.run()
+
+
+def main() -> None:
+    if sys.stdout is None:  # pythonw: некуда писать — гасим вывод, чтобы ничего не падало
+        sys.stdout = sys.stderr = open(os.devnull, "w", encoding="utf-8")
+    setup_logging()
+    if os.name == "nt":
+        # не плодим второй экземпляр
+        import ctypes
+
+        ctypes.windll.kernel32.CreateMutexW(None, False, "pal-server-singleton")
+        if ctypes.windll.kernel32.GetLastError() == 183:
+            webbrowser.open(f"http://127.0.0.1:{load_config().port}/local/pair")
+            return
+    srv = Server()
+    srv.start()
+    if "--no-tray" in sys.argv:
+        while True:
+            time.sleep(3600)
+    run_tray(srv)
+
+
+if __name__ == "__main__":
+    main()

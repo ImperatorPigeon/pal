@@ -1,0 +1,165 @@
+"""Очередь обработки на ноуте: GigaAM для записей со статусом queued_laptop + папка inbox."""
+from __future__ import annotations
+
+import logging
+import os
+import shutil
+import subprocess
+import threading
+import time
+import uuid
+from collections import deque
+from pathlib import Path
+
+from .config import AUDIO_DIR, INBOX_DIR, Config
+from .store import Store, now_ms
+
+log = logging.getLogger("pal.worker")
+AUDIO_EXT = {".m4a", ".mp3", ".wav", ".ogg", ".oga", ".opus", ".flac", ".aac", ".webm", ".mp4"}
+
+
+def ensure_ffmpeg() -> None:
+    if shutil.which("ffmpeg"):
+        return
+    tools = Path(os.environ.get("LOCALAPPDATA", "")) / "Programs" / "pal-tools" / "ffmpeg"
+    for exe in tools.rglob("ffmpeg.exe"):
+        os.environ["PATH"] = str(exe.parent) + os.pathsep + os.environ.get("PATH", "")
+        return
+
+
+def probe_duration(path: Path) -> float:
+    try:
+        out = subprocess.run(
+            ["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", str(path)],
+            capture_output=True, text=True, timeout=30,
+            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+        )
+        return float(out.stdout.strip())
+    except Exception:
+        return 0.0
+
+
+class Worker:
+    def __init__(self, store: Store, cfg: Config):
+        self.store = store
+        self.cfg = cfg
+        self.current: str | None = None  # id записи в работе
+        self.history: deque[str] = deque(maxlen=20)  # «лог последних обработок» для трея
+        self.device = "cpu"
+        self._model = None
+        self._wake = threading.Event()
+        ensure_ffmpeg()
+
+    # --- публичное ---
+    def start(self) -> None:
+        threading.Thread(target=self._loop, name="pal-worker", daemon=True).start()
+        threading.Thread(target=self._inbox_loop, name="pal-inbox", daemon=True).start()
+
+    def kick(self) -> None:
+        self._wake.set()
+
+    def queue_length(self) -> int:
+        return len(self.store.by_status("queued_laptop", "processing_laptop"))
+
+    # --- модель ---
+    def _get_model(self):
+        if self._model is None:
+            import gigaam
+            import torch
+
+            self.device = "cuda" if torch.cuda.is_available() else "cpu"
+            t = time.perf_counter()
+            self._model = gigaam.load_model(self.cfg.asr_model, fp16_encoder=self.device == "cuda", device=self.device)
+            log.info("модель %s загружена за %.1f с на %s", self.cfg.asr_model, time.perf_counter() - t, self.device)
+        return self._model
+
+    def _transcribe(self, path: Path, duration: float) -> tuple[str, list[dict]]:
+        model = self._get_model()
+        if duration and duration <= 25:
+            res = model.transcribe(str(path), word_timestamps=True)
+            text = res.text
+            segs = [{"start": 0.0, "end": duration, "text": text}] if text else []
+            if res.words:
+                segs = [{"start": res.words[0].start, "end": res.words[-1].end, "text": text}]
+            return text, segs
+        res = model.transcribe_longform(str(path), word_timestamps=False)
+        if isinstance(res, dict):  # двухголовые модели (v4): берём e2e с пунктуацией
+            res = res.get("e2e") or next(iter(res.values()))
+        segs = [{"start": round(s.start, 2), "end": round(s.end, 2), "text": s.text} for s in res.segments]
+        return res.text, segs
+
+    # --- циклы ---
+    def _loop(self) -> None:
+        # то, что зависло при прошлом выключении, — обратно в очередь
+        for r in self.store.by_status("processing_laptop"):
+            self.store.update_auto(r["id"], status="queued_laptop")
+        while True:
+            items = self.store.by_status("queued_laptop")
+            if not items:
+                self._wake.wait(timeout=10)
+                self._wake.clear()
+                continue
+            self._process(items[0])
+
+    def _process(self, rec: dict) -> None:
+        rid = rec["id"]
+        name = self.store.audio_file(rid)
+        path = AUDIO_DIR / name if name else None
+        if not path or not path.exists():
+            self.store.update_auto(rid, status="error", errorMessage="на ноуте нет аудиофайла")
+            self.history.appendleft(f"{time.strftime('%H:%M')} ошибка: нет аудио ({rid[:8]})")
+            return
+        self.current = rid
+        self.store.update_auto(rid, status="processing_laptop", errorMessage=None)
+        t = time.perf_counter()
+        try:
+            text, segs = self._transcribe(path, rec.get("durationSec") or probe_duration(path))
+            took = time.perf_counter() - t
+            processed = {**(rec.get("processedBy") or {}), "transcript": "gigaam"}
+            self.store.update_auto(rid, transcriptRaw=text, segments=segs, status="done", processedBy=processed)
+            self.history.appendleft(
+                f"{time.strftime('%H:%M')} {rec.get('durationSec', 0):.0f} с → {took:.1f} с: {text[:40]}…"
+            )
+            log.info("распознано %s за %.1f с", rid, took)
+        except Exception as e:  # noqa: BLE001
+            log.exception("ошибка распознавания %s", rid)
+            self.store.update_auto(rid, status="error", errorMessage=f"GigaAM: {e}")
+            self.history.appendleft(f"{time.strftime('%H:%M')} ошибка: {e}")
+        finally:
+            self.current = None
+
+    def _inbox_loop(self) -> None:
+        """Файлы, брошенные в data/inbox, становятся записями «с ноута»."""
+        seen_sizes: dict[Path, int] = {}
+        while True:
+            for f in list(INBOX_DIR.iterdir()):
+                if f.suffix.lower() not in AUDIO_EXT or not f.is_file():
+                    continue
+                size = f.stat().st_size
+                if seen_sizes.get(f) != size:  # файл ещё копируется — ждём, пока размер перестанет меняться
+                    seen_sizes[f] = size
+                    continue
+                seen_sizes.pop(f, None)
+                try:
+                    self.import_file(f, move=True)
+                except Exception:
+                    log.exception("не удалось импортировать %s", f)
+            time.sleep(3)
+
+    def import_file(self, src: Path, move: bool = False) -> str:
+        rid = str(uuid.uuid4())
+        dest = AUDIO_DIR / f"{rid}{src.suffix.lower()}"
+        created = int(src.stat().st_mtime * 1000)
+        (shutil.move if move else shutil.copy2)(str(src), str(dest))
+        t = now_ms()
+        fields = {
+            "createdAt": created,
+            "sourceDevice": "laptop",
+            "durationSec": probe_duration(dest),
+            "status": "queued_laptop",
+        }
+        self.store.upsert({"id": rid, **fields, "fieldTimes": {k: t for k in fields}, "manualFields": []})
+        self.store.set_audio_file(rid, dest.name)
+        self.history.appendleft(f"{time.strftime('%H:%M')} новый файл: {src.name}")
+        self.kick()
+        return rid

@@ -20,6 +20,7 @@ import {
   revertTranscriptEdit,
 } from '../../data/recordings';
 import { buildSummaryText, shareText } from '../../lib/claude';
+import { reprocessOnLaptop, useLaptop } from '../../sync/sync';
 import { durationHuman, longDate, shortDate } from '../../lib/format';
 import { colors, layout, spacing, type } from '../../theme';
 
@@ -32,6 +33,7 @@ export default function RecordingScreen() {
   const [editingText, setEditingText] = useState(false);
   const [selection, setSelection] = useState({ start: 0, end: 0 });
   const [toast, setToast] = useState<string | null>(null);
+  const laptop = useLaptop();
 
   // подтягиваем свежие данные, пока я не редактирую
   useEffect(() => {
@@ -111,6 +113,16 @@ export default function RecordingScreen() {
     );
 
   const busy = rec.status === 'recorded' || rec.status === 'transcribing';
+  const laptopBusy = rec.status === 'queued_laptop' || rec.status === 'processing_laptop';
+
+  const onLaptop = async () => {
+    try {
+      await reprocessOnLaptop(rec.id);
+      flash('отправлено на ноут');
+    } catch (e) {
+      flash(`ноут: ${e instanceof Error ? e.message : String(e)}`);
+    }
+  };
 
   return (
     <Sheet>
@@ -192,7 +204,15 @@ export default function RecordingScreen() {
           <View style={s.actions}>
             <Pill title="в Claude" onPress={sendToClaude} disabled={!text} />
             <Pill title="копировать" variant="light" onPress={copy} disabled={!text} />
-            <Pill title="распознать заново" variant="light" onPress={rerun} disabled={busy} />
+            <Pill title="распознать заново" variant="light" onPress={rerun} disabled={busy || rec.sourceDevice === 'laptop'} />
+            {laptop.status !== 'unpaired' ? (
+              <Pill
+                title="на ноуте"
+                variant="light"
+                onPress={onLaptop}
+                disabled={busy || laptopBusy || laptop.status !== 'online' || !rec.audioFile}
+              />
+            ) : null}
             <Pill title="удалить" variant="danger" onPress={remove} />
           </View>
           {toast ? <Text style={[type.meta, s.toast]}>{toast}</Text> : null}

@@ -2,6 +2,10 @@ import { emitDataChange, getDb } from './db';
 
 export const DEFAULT_SETTINGS = {
   onDeviceOnly: true,
+  laptopUrl: '', // http://100.x.x.x:8787 из QR
+  laptopToken: '',
+  wifiOnly: false, // отправлять аудио только по Wi-Fi
+  syncCursor: 0, // время ноута, до которого мы уже забрали изменения
   dictionaryInPrompt: true,
   templateSummary:
     'вот расшифровка моей голосовой заметки. исправь неправильно распознанные названия (словарик: {словарик}), выдели суть, задачи и даты.',

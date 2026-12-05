@@ -2,6 +2,7 @@
 import type { ReactNode } from 'react';
 import { Pressable, StyleSheet, Text, View, type StyleProp, type ViewStyle } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import Svg, { Circle, Path } from 'react-native-svg';
 import { colors, fonts, layout, radius, spacing, type } from '../theme';
 import Gear from '../../assets/design/gear.svg';
 import BackArrow from '../../assets/design/back-arrow.svg';
@@ -31,6 +32,24 @@ export function SettingsButton({ onPress }: { onPress: () => void }) {
   return (
     <IconButton onPress={onPress} label="Настройки">
       <Gear width={12.472} height={13} />
+    </IconButton>
+  );
+}
+
+/** Лупа в стиле button_icon (в макете её нет). */
+export function SearchButton({ onPress, active }: { onPress: () => void; active?: boolean }) {
+  return (
+    <IconButton onPress={onPress} label={active ? 'Закрыть поиск' : 'Поиск'}>
+      <Svg width={12} height={12} viewBox="0 0 12 12">
+        {active ? (
+          <Path d="M2.5 2.5 9.5 9.5M9.5 2.5 2.5 9.5" stroke={colors.onDark} strokeWidth={1.8} strokeLinecap="round" />
+        ) : (
+          <>
+            <Circle cx={5} cy={5} r={3.6} stroke={colors.onDark} strokeWidth={1.8} fill="none" />
+            <Path d="M7.8 7.8 10.6 10.6" stroke={colors.onDark} strokeWidth={1.8} strokeLinecap="round" />
+          </>
+        )}
+      </Svg>
     </IconButton>
   );
 }

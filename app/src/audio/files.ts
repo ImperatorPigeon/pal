@@ -3,7 +3,7 @@ import { Directory, File, Paths } from 'expo-file-system';
 // Аудио лежит в Documents/audio/<id>.m4a. В базе храним только имя файла:
 // полный путь контейнера iOS меняется при переустановке приложения.
 
-function audioDir(): Directory {
+export function audioDir(): Directory {
   const dir = new Directory(Paths.document, 'audio');
   if (!dir.exists) dir.create({ intermediates: true });
   return dir;

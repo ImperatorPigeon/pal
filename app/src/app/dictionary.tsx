@@ -29,10 +29,6 @@ export default function DictionaryScreen() {
               <Text style={type.headerDate}>Словарик</Text>
               <View style={{ width: layout.iconButton }} />
             </View>
-            <Text style={[type.body, { color: colors.muted }]}>
-              Названия и словечки, которые распознавание путает: FiveM, sync hub, T.O.S. Они подсказываются Apple и
-              подставляются в шаблон для Claude.
-            </Text>
             <View style={s.addRow}>
               <TextInput
                 value={draft}
@@ -49,7 +45,6 @@ export default function DictionaryScreen() {
             </View>
           </View>
         }
-        ListEmptyComponent={<Text style={[type.body, { color: colors.muted }]}>Пока пусто.</Text>}
         renderItem={({ item }) => (
           <View style={s.row}>
             <Text style={type.cardTitle}>{item.word}</Text>

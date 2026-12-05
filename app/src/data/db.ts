@@ -39,6 +39,13 @@ const MIGRATIONS: string[] = [
     value TEXT NOT NULL
   );
   `,
+  // v2 — синхронизация с ноутом
+  `
+  ALTER TABLE recordings ADD COLUMN field_times TEXT NOT NULL DEFAULT '{}';
+  ALTER TABLE recordings ADD COLUMN dirty INTEGER NOT NULL DEFAULT 1;
+  ALTER TABLE recordings ADD COLUMN uploaded INTEGER NOT NULL DEFAULT 0;
+  ALTER TABLE recordings ADD COLUMN remote_audio INTEGER NOT NULL DEFAULT 0;
+  `,
 ];
 
 async function open(): Promise<SQLite.SQLiteDatabase> {

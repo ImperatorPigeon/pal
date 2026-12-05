@@ -8,6 +8,8 @@ import { LOCALE } from '../audio/transcribe';
 import { BackButton, Pill, SectionTitle, Sheet } from '../components/ui';
 import { useLiveQuery } from '../data/hooks';
 import { DEFAULT_SETTINGS, getSettings, setSetting, type Settings } from '../data/settings';
+import { clock } from '../lib/format';
+import { syncNow, unpairLaptop, useLaptop, type LaptopStatus } from '../sync/sync';
 import { colors, fonts, layout, spacing, type } from '../theme';
 
 function Row({ label, hint, children }: { label: string; hint?: string; children: React.ReactNode }) {
@@ -40,8 +42,23 @@ function TemplateEditor({ k, label }: { k: 'templateSummary' | 'templateReflecti
   );
 }
 
+const LAPTOP_STATUS: Record<LaptopStatus, string> = {
+  unpaired: 'не подключён',
+  online: 'онлайн',
+  offline: 'офлайн',
+  checking: 'проверяю…',
+};
+
 export default function SettingsScreen() {
   const { data: settings } = useLiveQuery<Settings>(getSettings, [], DEFAULT_SETTINGS);
+  const laptop = useLaptop();
+  const laptopHint =
+    laptop.error ??
+    (laptop.status === 'online'
+      ? `очередь: ${laptop.queue}${laptop.lastSync ? ` · синк в ${clock(laptop.lastSync)}` : ''}`
+      : laptop.status === 'offline'
+        ? 'записи копятся и уйдут, когда ноут появится'
+        : undefined);
   const [diag, setDiag] = useState<string[]>([]);
   const [sizeMb, setSizeMb] = useState<number | null>(null);
 
@@ -99,9 +116,26 @@ export default function SettingsScreen() {
         </View>
 
         <SectionTitle>Ноут</SectionTitle>
-        <Text style={[type.body, { color: colors.muted }]}>
-          Сопряжение по QR и синхронизация появятся в фазе 3.
-        </Text>
+        <Row label="Статус" hint={laptopHint}>
+          <Text style={type.body}>{LAPTOP_STATUS[laptop.status]}</Text>
+        </Row>
+        {laptop.status === 'unpaired' ? (
+          <Row label="Подключить" hint="трей pal на ноуте → «QR для телефона»">
+            <Pill title="сканировать QR" onPress={() => router.push('/pair')} />
+          </Row>
+        ) : (
+          <>
+            <Row label="Синхронизировать сейчас">
+              <Pill title="синк" variant="light" onPress={() => void syncNow()} />
+            </Row>
+            <Row label="Аудио только по Wi-Fi" hint="текст и правки уходят всегда">
+              <Switch value={settings.wifiOnly} onValueChange={(v) => setSetting('wifiOnly', v)} />
+            </Row>
+            <Row label="Отвязать ноут">
+              <Pill title="отвязать" variant="danger" onPress={() => void unpairLaptop()} />
+            </Row>
+          </>
+        )}
 
         <SectionTitle>Хранение</SectionTitle>
         <Row label="Аудио занимает" hint="удаление по сроку — позже">

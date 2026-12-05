@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, AppState, StyleSheet, Text, View } from 'react-native';
+import { syncNow } from '../sync/sync';
 import { Stack, router } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
@@ -26,6 +27,28 @@ function OpenNewRecording() {
       router.push(`/recording/${lastSavedId}`);
     }
   }, [lastSavedId]);
+  return null;
+}
+
+/** Синк с ноутом: при открытии приложения, при возвращении в него и раз в 20 с, пока открыто. */
+function SyncDriver() {
+  useEffect(() => {
+    void syncNow();
+    let timer: ReturnType<typeof setInterval> | null = setInterval(() => void syncNow(), 20000);
+    const sub = AppState.addEventListener('change', (st) => {
+      if (st === 'active') {
+        void syncNow();
+        if (!timer) timer = setInterval(() => void syncNow(), 20000);
+      } else if (timer) {
+        clearInterval(timer);
+        timer = null;
+      }
+    });
+    return () => {
+      sub.remove();
+      if (timer) clearInterval(timer);
+    };
+  }, []);
   return null;
 }
 
@@ -69,6 +92,7 @@ export default function RootLayout() {
       <RecorderProvider>
         <StatusBar style="dark" />
         <OpenNewRecording />
+        <SyncDriver />
         <View style={s.root}>
           <View style={s.screens}>
             <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.frame } }} />
