@@ -168,4 +168,17 @@ textarea.editable { min-height: 160px; }
   to   { transform: translate(28px, -18px) scale(calc(1.05 + var(--lvl) * 0.14)); opacity: 0.7; }
 }
 
+/* Эффект «Glass» из Figma (свет слева сверху, −45°): размытие и насыщенность того, что под элементом,
+   блик по верхнему-левому краю, слабый отсвет по нижнему-правому и мягкое свечение внутри. */
+.pill, .round38, .card, .search-field, .block, .player, .btn, .icon-btn, .round58, .player button {
+  -webkit-backdrop-filter: blur(4px) saturate(1.5);
+  backdrop-filter: blur(4px) saturate(1.5);
+  box-shadow:
+    inset 1px 1px 0 rgba(255, 255, 255, 0.22),
+    inset -1px -1px 0 rgba(255, 255, 255, 0.07),
+    inset 0 0 14px rgba(255, 255, 255, 0.05),
+    0 6px 18px rgba(0, 0, 0, 0.18);
+}
+.player button { border-radius: 50%; }
+
 .toast { position: fixed; left: 50%; bottom: 110px; transform: translateX(-50%); z-index: 20; background: rgba(40, 40, 40, 0.92); padding: 8px 14px; border-radius: 160px; font-size: 13px; }

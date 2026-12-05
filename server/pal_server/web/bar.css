@@ -39,7 +39,12 @@ button { font: inherit; color: inherit; border: 0; background: none; padding: 0;
   pointer-events: none;
 }
 .row > * { pointer-events: auto; }
-.btn58 { width: 58px; height: 58px; display: flex; flex: none; }
+.btn58 {
+  width: 58px; height: 58px; display: flex; flex: none; border-radius: 50%;
+  /* эффект «Glass» из Figma: блик слева сверху, отсвет справа снизу, размытие шаров под кнопкой */
+  -webkit-backdrop-filter: blur(6px) saturate(1.5); backdrop-filter: blur(6px) saturate(1.5);
+  box-shadow: inset 1.5px 1.5px 0 rgba(255,255,255,0.35), inset -1px -1px 0 rgba(255,255,255,0.12), inset 0 0 14px rgba(255,255,255,0.08);
+}
 .round58 { border-radius: 50%; background: rgba(255, 255, 255, 0.25); align-items: center; justify-content: center; }
 .round58 .bars { display: flex; gap: 7px; }
 .round58 .bars i { width: 6px; height: 24px; border-radius: 3px; background: #fff; }

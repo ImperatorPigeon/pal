@@ -12,6 +12,7 @@ import BackButtonSvg from '../../assets/design/v2/back-button.svg';
 import Spark from '../../assets/design/v2/spark.svg';
 import CheckOn from '../../assets/design/v2/check-on.svg';
 import type { RecordingStatus } from '../data/types';
+import { Glass } from './Glass';
 
 /** Фон всего приложения: градиент чёрный → тёмно-сливовый. */
 export function Background() {
@@ -36,7 +37,20 @@ export function Sheet({ children }: { children: ReactNode }) {
 
 /** Таблетка с иконками в шапке (лупа, шестерёнка, «поделиться»). */
 export function HeaderPill({ children }: { children: ReactNode }) {
-  return <View style={s.headerPill}>{children}</View>;
+  return (
+    <Glass radius={layout.headerButton / 2} tint={colors.card} style={s.headerPill}>
+      {children}
+    </Glass>
+  );
+}
+
+/** Круглая стеклянная подложка под SVG-кнопку из макета (заливку рисует сам SVG). */
+export function GlassCircle({ size, children }: { size: number; children: ReactNode }) {
+  return (
+    <Glass radius={size / 2} interactive style={{ width: size, height: size }}>
+      {children}
+    </Glass>
+  );
 }
 
 export function HeaderIcon({
@@ -69,8 +83,10 @@ export function HeaderIcon({
 /** Круглая кнопка 38 с шестерёнкой (детальный экран, настройки). */
 export function SettingsButton({ onPress }: { onPress: () => void }) {
   return (
-    <Pressable onPress={onPress} hitSlop={8} accessibilityLabel="Настройки" style={s.roundBtn}>
-      <GearIcon width={19.136} height={20} />
+    <Pressable onPress={onPress} hitSlop={8} accessibilityLabel="Настройки">
+      <Glass radius={layout.headerButton / 2} tint={colors.card} interactive style={s.roundBtn}>
+        <GearIcon width={19.136} height={20} />
+      </Glass>
     </Pressable>
   );
 }
@@ -78,7 +94,9 @@ export function SettingsButton({ onPress }: { onPress: () => void }) {
 export function BackButton({ onPress }: { onPress: () => void }) {
   return (
     <Pressable onPress={onPress} hitSlop={8} accessibilityLabel="Назад">
-      <BackButtonSvg width={38} height={38} />
+      <GlassCircle size={38}>
+        <BackButtonSvg width={38} height={38} />
+      </GlassCircle>
     </Pressable>
   );
 }
@@ -141,14 +159,16 @@ export function Pill({
     <Pressable
       onPress={onPress}
       disabled={disabled}
-      style={({ pressed }) => [
-        s.pill,
-        variant === 'dark' && s.pillMain,
-        (pressed || disabled) && { opacity: 0.45 },
-        style,
-      ]}
+      style={({ pressed }) => [(pressed || disabled) && { opacity: 0.45 }, style]}
     >
-      <Text style={[type.button, variant === 'danger' && { color: colors.danger }]}>{title}</Text>
+      <Glass
+        radius={radius.round}
+        tint={variant === 'dark' ? 'rgba(255,255,255,0.18)' : colors.card}
+        interactive
+        style={s.pill}
+      >
+        <Text style={[type.button, variant === 'danger' && { color: colors.danger }]}>{title}</Text>
+      </Glass>
     </Pressable>
   );
 }
@@ -161,8 +181,6 @@ const s = StyleSheet.create({
   screen: { flex: 1, backgroundColor: 'transparent' },
   headerPill: {
     height: layout.headerButton,
-    borderRadius: radius.round,
-    backgroundColor: colors.card,
     paddingHorizontal: 12,
     flexDirection: 'row',
     alignItems: 'center',
@@ -171,8 +189,6 @@ const s = StyleSheet.create({
   roundBtn: {
     width: layout.headerButton,
     height: layout.headerButton,
-    borderRadius: radius.round,
-    backgroundColor: colors.card,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -180,12 +196,9 @@ const s = StyleSheet.create({
   status: { flexDirection: 'row', alignItems: 'flex-end', gap: spacing.xxs },
   selectOff: { width: 18, height: 18, borderRadius: 9, borderWidth: 1, borderColor: colors.onDark },
   pill: {
-    backgroundColor: colors.card,
-    borderRadius: radius.round,
     paddingHorizontal: 14,
     paddingVertical: 10,
     alignItems: 'center',
   },
-  pillMain: { backgroundColor: 'rgba(255,255,255,0.18)' },
   section: { ...type.section, fontFamily: fonts.semibold, marginTop: spacing.xl, marginBottom: spacing.sm },
 });

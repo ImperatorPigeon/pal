@@ -82,24 +82,36 @@ async function doSync(): Promise<void> {
     return;
   }
 
-  try {
-    const net = await Network.getNetworkStateAsync();
-    const onWifi = net.type === Network.NetworkStateType.WIFI;
-    const { wifiOnly } = await getSettings();
+  // Шаги независимы: если одна запись не ушла, остальное (в т.ч. записи с ноута) всё равно синхронизируется.
+  const errors: string[] = [];
+  const step = async (fn: () => Promise<void>) => {
+    try {
+      await fn();
+    } catch (e) {
+      errors.push(e instanceof Error ? e.message : String(e));
+    }
+  };
 
-    // 1. отправить новое и изменённое
-    for (const row of await listDirty()) {
+  const net = await Network.getNetworkStateAsync().catch(() => null);
+  const onWifi = net?.type === Network.NetworkStateType.WIFI;
+  const { wifiOnly } = await getSettings();
+
+  // 1. отправить новое и изменённое
+  for (const row of await listDirty()) {
+    await step(async () => {
       const wire = toWire(row.rec, row.deleted);
       if (!row.uploaded) {
         if (row.deleted) {
           await markSynced(row.rec.id, row.updatedAt); // удалили до отправки — ноуту знать не нужно
-          continue;
+          return;
         }
-        if (wifiOnly && !onWifi) continue;
+        if (wifiOnly && !onWifi) return;
         const form = new FormData();
         form.append('meta', JSON.stringify(wire));
         const uri = audioUri(row.rec.audioFile);
-        if (uri) form.append('audio', { uri, name: `${row.rec.id}.m4a`, type: 'audio/mp4' } as unknown as Blob);
+        // fetch в Expo принимает только Blob или File из expo-file-system (старое {uri, name, type} — ошибка
+        // «Unsupported FormDataPart implementation»). Имя файла (<id>.m4a) ноут берёт для расширения.
+        if (uri) form.append('audio', new File(uri) as unknown as Blob);
         const res = await call<{ recording: Wire }>(c, '/recordings', { method: 'POST', body: form }, 120000);
         await markSynced(row.rec.id, row.updatedAt);
         await applyRemote(res.recording);
@@ -112,38 +124,42 @@ async function doSync(): Promise<void> {
         await markSynced(row.rec.id, row.updatedAt);
         await applyRemote(res.recording);
       }
-    }
+    });
+  }
 
-    // 2. забрать изменения с ноута
+  // 2. забрать изменения с ноута
+  await step(async () => {
     const { syncCursor } = await getSettings();
     const pulled = await call<{ recordings: Wire[]; now: number }>(c, `/recordings?since=${syncCursor}`);
     for (const r of pulled.recordings) await applyRemote(r);
     await setSetting('syncCursor', pulled.now - 1);
+  });
 
-    // 3. аудио записей, сделанных на ноуте
-    if (!wifiOnly || onWifi) {
-      for (const row of await listMissingAudio()) {
+  // 3. аудио записей, сделанных на ноуте
+  if (!wifiOnly || onWifi) {
+    for (const row of await listMissingAudio()) {
+      await step(async () => {
         // имя файла (с расширением) отдаёт ноут — iOS по нему понимает формат
         const file = await File.downloadFileAsync(`${c.url}/recordings/${row.rec.id}/audio`, audioDir(), {
           headers: { Authorization: `Bearer ${c.token}` },
           idempotent: true,
         });
         await setLocalAudio(row.rec.id, file.name);
-      }
+      });
     }
+  }
 
-    // 4. словарик
+  // 4. словарик
+  await step(async () => {
     const words = await call<{ words: Awaited<ReturnType<typeof listWordsForSync>> }>(c, '/dictionary', {
       method: 'PUT',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ words: await listWordsForSync() }),
     });
     await applyRemoteWords(words.words);
+  });
 
-    setInfo({ lastSync: Date.now(), error: null });
-  } catch (e) {
-    setInfo({ error: e instanceof Error ? e.message : String(e) });
-  }
+  setInfo(errors.length ? { error: errors[0] } : { lastSync: Date.now(), error: null });
 }
 
 /** «Перераспознать на ноуте»: сначала отправляем запись (с аудио), потом просим GigaAM. */

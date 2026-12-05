@@ -7,6 +7,7 @@ import * as Clipboard from 'expo-clipboard';
 import * as Haptics from 'expo-haptics';
 import { audioUri, deleteAudio } from '../../audio/files';
 import { retranscribe } from '../../audio/transcribe';
+import { Glass } from '../../components/Glass';
 import { Player } from '../../components/Player';
 import { recordingTitle } from '../../components/RecordingCard';
 import { BackButton, Pill, SettingsButton, Sheet, StatusTag } from '../../components/ui';
@@ -151,7 +152,7 @@ export default function RecordingScreen() {
           </View>
 
           {/* суть: дата → заголовок → пункты → цитата */}
-          <View style={[s.card, s.cardTall]}>
+          <Glass radius={radius.card} tint={colors.card} style={[s.card, s.cardTall]}>
             <View style={s.metaRow}>
               <Text style={type.meta}>{shortDate(rec.createdAt)}</Text>
               <StatusTag status={rec.status} size="detail" />
@@ -181,12 +182,12 @@ export default function RecordingScreen() {
               </View>
             ) : null}
             {pinnedQuote ? <Text style={type.cardTitle}>«{pinnedQuote.text}»</Text> : null}
-          </View>
+          </Glass>
 
           <Player uri={audioUri(rec.audioFile)} durationSec={rec.durationSec} moments={rec.moments} />
 
           {/* полный текст */}
-          <View style={[s.card, s.cardTall]}>
+          <Glass radius={radius.card} tint={colors.card} style={[s.card, s.cardTall]}>
             <View style={s.metaRow}>
               <Text style={type.cardTitle}>Полная расшифровка</Text>
             </View>
@@ -226,7 +227,7 @@ export default function RecordingScreen() {
             {editing && selectedWord && selectedWord.length <= 40 && !selectedWord.includes('\n') ? (
               <Pill title={`в словарик: «${selectedWord}»`} onPress={toDictionary} style={s.selfStart} />
             ) : null}
-          </View>
+          </Glass>
 
           {editing ? (
             <View style={s.actions}>
@@ -246,7 +247,7 @@ export default function RecordingScreen() {
               />
               {laptop.status !== 'unpaired' ? (
                 <Pill
-                  title="на ноуте"
+                  title="на ПК"
                   variant="light"
                   onPress={onLaptop}
                   disabled={busy || laptopBusy || laptop.status !== 'online' || !rec.audioFile}
@@ -266,8 +267,6 @@ const s = StyleSheet.create({
   pad: { paddingHorizontal: layout.screenPadX, paddingBottom: layout.navBand + spacing.lg, gap: spacing.xl },
   header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   card: {
-    backgroundColor: colors.card,
-    borderRadius: radius.card,
     paddingHorizontal: layout.cardPadX,
     paddingVertical: spacing.lg,
     gap: spacing.md,

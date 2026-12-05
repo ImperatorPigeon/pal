@@ -6,7 +6,9 @@ import { useEffect, useState } from 'react';
 import { Alert, Linking, Pressable, StyleSheet, Text, View } from 'react-native';
 import { BlurView } from 'expo-blur';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { Glass } from './Glass';
 import { GlowBlobs } from './GlowBlobs';
+import { GlassCircle } from './ui';
 import { BAR_COUNT, Waveform } from './Waveform';
 import { useRecorder } from '../audio/recorder';
 import { timerHms } from '../lib/format';
@@ -35,7 +37,9 @@ export function RecorderBar() {
           <Text style={s.warn}>{r.error}</Text>
         ) : null}
         <Pressable onPress={r.start} hitSlop={8} accessibilityLabel="Записать">
-          <MicButton width={layout.micButton} height={layout.micButton} />
+          <GlassCircle size={layout.micButton}>
+            <MicButton width={layout.micButton} height={layout.micButton} />
+          </GlassCircle>
         </Pressable>
       </View>
     );
@@ -98,20 +102,28 @@ function RecordingOverlay({ bottom }: { bottom: number }) {
 
         <View style={s.buttons}>
           {recording ? (
-            <Pressable onPress={r.pause} hitSlop={8} accessibilityLabel="Пауза" style={s.pauseBtn}>
-              <View style={s.pauseBar} />
-              <View style={s.pauseBar} />
+            <Pressable onPress={r.pause} hitSlop={8} accessibilityLabel="Пауза">
+              <Glass radius={layout.recButton / 2} tint="rgba(255,255,255,0.25)" interactive style={s.pauseBtn}>
+                <View style={s.pauseBar} />
+                <View style={s.pauseBar} />
+              </Glass>
             </Pressable>
           ) : (
             <Pressable onPress={r.resume} disabled={r.phase === 'saving'} hitSlop={8} accessibilityLabel="Продолжить">
+              <GlassCircle size={layout.recButton}>
               <RecPlay width={layout.recButton} height={layout.recButton} />
+            </GlassCircle>
             </Pressable>
           )}
           <Pressable onPress={onDiscard} disabled={r.phase === 'saving'} hitSlop={8} accessibilityLabel="Выбросить">
-            <RecClose width={layout.recButton} height={layout.recButton} />
+            <GlassCircle size={layout.recButton}>
+              <RecClose width={layout.recButton} height={layout.recButton} />
+            </GlassCircle>
           </Pressable>
           <Pressable onPress={r.stop} disabled={r.phase === 'saving'} hitSlop={8} accessibilityLabel="Сохранить">
-            <RecSave width={layout.recButton} height={layout.recButton} />
+            <GlassCircle size={layout.recButton}>
+              <RecSave width={layout.recButton} height={layout.recButton} />
+            </GlassCircle>
           </Pressable>
         </View>
       </View>
@@ -145,8 +157,6 @@ const s = StyleSheet.create({
   pauseBtn: {
     width: layout.recButton,
     height: layout.recButton,
-    borderRadius: layout.recButton / 2,
-    backgroundColor: 'rgba(255,255,255,0.25)',
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',

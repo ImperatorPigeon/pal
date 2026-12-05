@@ -3,6 +3,8 @@ import { useEffect, useState } from 'react';
 import { Pressable, StyleSheet, Text, View, type LayoutChangeEvent } from 'react-native';
 import { setAudioModeAsync, useAudioPlayer, useAudioPlayerStatus } from 'expo-audio';
 import { timerMs } from '../lib/format';
+import { Glass } from './Glass';
+import { GlassCircle } from './ui';
 import { colors, radius, spacing, type } from '../theme';
 import PlayerPlay from '../../assets/design/v2/player-play.svg';
 
@@ -35,15 +37,17 @@ export function Player({ uri, durationSec, moments }: Props) {
   };
 
   return (
-    <View style={[s.root, !uri && { opacity: 0.5 }]}>
+    <Glass radius={radius.card} tint={colors.card} style={[s.root, !uri && { opacity: 0.5 }]}>
       <Pressable onPress={toggle} disabled={!uri} hitSlop={8} accessibilityLabel={status.playing ? 'Пауза' : 'Играть'}>
         {status.playing ? (
-          <View style={s.pauseBtn}>
+          <Glass radius={16} tint="rgba(255,255,255,0.2)" interactive style={s.pauseBtn}>
             <View style={s.pauseBar} />
             <View style={s.pauseBar} />
-          </View>
+          </Glass>
         ) : (
-          <PlayerPlay width={32} height={32} />
+          <GlassCircle size={32}>
+            <PlayerPlay width={32} height={32} />
+          </GlassCircle>
         )}
       </Pressable>
 
@@ -63,14 +67,12 @@ export function Player({ uri, durationSec, moments }: Props) {
       </Pressable>
 
       <Text style={type.timer}>{timerMs(status.playing || status.currentTime > 0 ? status.currentTime : duration)}</Text>
-    </View>
+    </Glass>
   );
 }
 
 const s = StyleSheet.create({
   root: {
-    backgroundColor: colors.card,
-    borderRadius: radius.card,
     paddingHorizontal: spacing.lg,
     paddingVertical: 10,
     flexDirection: 'row',
@@ -85,8 +87,6 @@ const s = StyleSheet.create({
   pauseBtn: {
     width: 32,
     height: 32,
-    borderRadius: 16,
-    backgroundColor: 'rgba(255,255,255,0.2)',
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',

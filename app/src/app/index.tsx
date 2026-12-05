@@ -6,6 +6,7 @@ import { FlatList, Pressable, StyleSheet, Text, TextInput, View } from 'react-na
 import { BlurView } from 'expo-blur';
 import { router } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { Glass } from '../components/Glass';
 import { RecordingCard } from '../components/RecordingCard';
 import { HeaderIcon, HeaderPill, Sheet } from '../components/ui';
 import { useLiveQuery } from '../data/hooks';
@@ -97,7 +98,7 @@ export default function ListScreen() {
             ListHeaderComponent={
               <View style={{ marginBottom: spacing.lg }}>
                 {header}
-                <View style={[s.searchField, { marginTop: spacing.xl }]}>
+                <Glass radius={22} tint={colors.card} style={[s.searchField, { marginTop: spacing.xl }]}>
                   <SearchFieldIcon width={18} height={18} />
                   <TextInput
                     value={query}
@@ -109,7 +110,7 @@ export default function ListScreen() {
                     returnKeyType="search"
                     selectionColor={colors.accent}
                   />
-                </View>
+                </Glass>
               </View>
             }
             ItemSeparatorComponent={Gap}
@@ -135,8 +136,6 @@ const s = StyleSheet.create({
   headerSpacer: { height: layout.headerButton },
   searchField: {
     height: 44,
-    borderRadius: radius.round,
-    backgroundColor: colors.card,
     paddingHorizontal: 10,
     flexDirection: 'row',
     alignItems: 'center',
