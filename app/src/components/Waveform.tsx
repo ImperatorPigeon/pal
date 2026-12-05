@@ -1,4 +1,6 @@
+import { useEffect } from 'react';
 import { StyleSheet, View } from 'react-native';
+import Animated, { Easing, ReduceMotion, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import { colors } from '../theme';
 
 // Высоты 33 полосок из вектора «Голосовая волна» (макет записи: 331×70, толщина 5).
@@ -10,6 +12,8 @@ export const BAR_COUNT = DESIGN.length;
 const BAR_W = 5;
 const WIDTH = 331;
 const MAX = 70;
+// полоска плавно доезжает до новой высоты (60 к/с на UI-потоке), а не прыгает раз в замер
+const GLIDE = { duration: 160, easing: Easing.out(Easing.quad), reduceMotion: ReduceMotion.Never };
 
 type Props = {
   /** null — статичная волна из макета; массив 0..1 — живая громкость */
@@ -25,10 +29,19 @@ export function Waveform({ levels, dim, color = colors.onDark }: Props) {
         // живая волна: минимум — точка, максимум — высота полоски из макета (эффект ослаблен)
         const v = levels ? Math.max(0, Math.min(1, levels[i] ?? 0)) : 1;
         const height = levels ? Math.min(MAX, BAR_W + v * 0.85 * Math.max(h, 16)) : h;
-        return <View key={i} style={[s.bar, { height, backgroundColor: color }]} />;
+        return <Bar key={i} height={height} color={color} />;
       })}
     </View>
   );
+}
+
+function Bar({ height, color }: { height: number; color: string }) {
+  const hv = useSharedValue(height);
+  useEffect(() => {
+    hv.value = withTiming(height, GLIDE);
+  }, [height, hv]);
+  const style = useAnimatedStyle(() => ({ height: hv.value }));
+  return <Animated.View style={[s.bar, { backgroundColor: color }, style]} />;
 }
 
 const s = StyleSheet.create({

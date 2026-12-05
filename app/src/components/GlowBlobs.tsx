@@ -1,6 +1,8 @@
-// Розово-белые светящиеся шары внизу экрана записи (Group 5 в макете «iPhone 13 & 14 - 1»).
-// Пока идёт запись — медленно плавают, дышат и переливаются, плюс чуть раздуваются от громкости голоса.
-// На паузе замирают.
+// Свечение экрана записи (макет «iPhone 13 & 14 - 1», Group 5):
+// - мягкая приглушённая розовая рамка по краям — сверху и по бокам, тёмный центр;
+// - розово-белые шары внизу.
+// Пока идёт запись — рамка медленно дышит и «гуляет», шары плавают и переливаются, от голоса всё чуть ярче.
+// На паузе замирает.
 import { useEffect, useId } from 'react';
 import { StyleSheet, useWindowDimensions, View } from 'react-native';
 import Animated, {
@@ -10,12 +12,11 @@ import Animated, {
   ReduceMotion,
   useAnimatedStyle,
   useSharedValue,
-  withDelay,
   withRepeat,
   withTiming,
   type SharedValue,
 } from 'react-native-reanimated';
-import Svg, { Defs, Ellipse, RadialGradient, Stop } from 'react-native-svg';
+import Svg, { Defs, Ellipse, RadialGradient, Rect, Stop } from 'react-native-svg';
 import { colors } from '../theme';
 
 // Геометрия из макета (экран 390 шириной): центр по X, центр от НИЗА экрана, радиусы.
@@ -32,7 +33,7 @@ const BLOBS = [
 
 type Props = {
   running: boolean;
-  /** громкость 0..1 — шары чуть раздуваются */
+  /** громкость 0..1 — свечение чуть ярче */
   level: number;
 };
 
@@ -47,9 +48,7 @@ export function GlowBlobs({ running, level }: Props) {
 
   return (
     <View pointerEvents="none" style={StyleSheet.absoluteFill}>
-      {SIDES.map((sd, i) => (
-        <SideGlow key={`s${i}`} spec={sd} k={k} running={running} level={lvl} />
-      ))}
+      <EdgeGlow running={running} level={lvl} />
       {BLOBS.map((b, i) => (
         <Blob key={i} spec={b} k={k} running={running} level={lvl} phase={i / BLOBS.length} />
       ))}
@@ -57,88 +56,62 @@ export function GlowBlobs({ running, level }: Props) {
   );
 }
 
-// Свечение по бокам (Ellipse 14/16 в макете: узкие высокие эллипсы у левого и правого края, 604 высотой).
-// Въезжают из-за края, медленно «текут» вверх-вниз, дышат, а от голоса раздаются внутрь экрана.
-const SIDES = [
-  { side: 'left' as const, rx: 52, top: 0, dur: 3600, delay: 0 },
-  { side: 'right' as const, rx: 40, top: 11, dur: 4300, delay: 180 },
-];
-const SIDE_H = 604;
-const SIDE_BLUR = 70;
-
-function SideGlow({
-  spec,
-  k,
-  running,
-  level,
-}: {
-  spec: (typeof SIDES)[number];
-  k: number;
-  running: boolean;
-  level: SharedValue<number>;
-}) {
-  const id = useId().replace(/:/g, '');
-  const enter = useSharedValue(0);
-  const t = useSharedValue(0);
-  const glow = useSharedValue(0);
-
-  useEffect(() => {
-    enter.value = withDelay(spec.delay, withTiming(1, { duration: 900, easing: Easing.out(Easing.cubic), reduceMotion: RM }));
-  }, [enter, spec.delay]);
-
+/** «Медленная волна» 0..1..0 на время записи. */
+function useLoop(running: boolean, dur: number, start = 0) {
+  const v = useSharedValue(start);
   useEffect(() => {
     if (!running) {
-      cancelAnimation(t);
-      cancelAnimation(glow);
+      cancelAnimation(v);
       return;
     }
     const ease = Easing.inOut(Easing.sin);
-    t.value = withRepeat(withTiming(t.value >= 0.5 ? 0 : 1, { duration: spec.dur, easing: ease, reduceMotion: RM }), -1, true, undefined, RM);
-    glow.value = withRepeat(
-      withTiming(glow.value >= 0.5 ? 0 : 1, { duration: spec.dur * 0.55, easing: ease, reduceMotion: RM }),
-      -1,
-      true,
-      undefined,
-      RM,
-    );
-  }, [running, spec.dur, t, glow]);
+    v.value = withRepeat(withTiming(v.value >= 0.5 ? 0 : 1, { duration: dur, easing: ease, reduceMotion: RM }), -1, true, undefined, RM);
+  }, [running, dur, v]);
+  return v;
+}
 
-  const w = (spec.rx + SIDE_BLUR) * 2 * k;
-  const h = (SIDE_H / 2 + SIDE_BLUR) * 2 * k;
-  const sign = spec.side === 'left' ? 1 : -1;
+// Рамка: эллиптическая виньетка — в центре прозрачно, к краям приглушённый розовый (как в макете:
+// сверху и по бокам, низ перекрывают шары). Слой больше экрана, поэтому его можно двигать и масштабировать.
+function EdgeGlow({ running, level }: { running: boolean; level: SharedValue<number> }) {
+  const { width, height } = useWindowDimensions();
+  const id = useId().replace(/:/g, '');
+  const enter = useSharedValue(0);
+  const breath = useLoop(running, 3800);
+  const drift = useLoop(running, 6100, 0.5);
+  const sway = useLoop(running, 7300, 0.3);
+
+  useEffect(() => {
+    enter.value = withTiming(1, { duration: 1100, easing: Easing.out(Easing.cubic), reduceMotion: RM });
+  }, [enter]);
+
+  const W = width * 1.3;
+  const H = height * 1.2;
 
   const style = useAnimatedStyle(() => ({
-    opacity: enter.value * interpolate(glow.value, [0, 1], [0.6, 1]),
+    opacity: enter.value * (interpolate(breath.value, [0, 1], [0.7, 1]) + level.value * 0.25),
     transform: [
-      { translateX: sign * ((enter.value - 1) * w * 0.6 + level.value * 26 * k) },
-      { translateY: interpolate(t.value, [0, 1], [-36 * k, 36 * k]) },
-      { scaleY: interpolate(t.value, [0, 1], [0.9, 1.1]) },
-      { scaleX: 1 + level.value * 0.7 + interpolate(glow.value, [0, 1], [0, 0.15]) },
+      { translateX: interpolate(sway.value, [0, 1], [-14, 14]) },
+      { translateY: interpolate(drift.value, [0, 1], [-18, 18]) },
+      // меньше масштаб — рамка толще (свечение заходит глубже в экран)
+      { scaleX: interpolate(breath.value, [0, 1], [1.04, 0.97]) - level.value * 0.05 + (1 - enter.value) * 0.15 },
+      { scaleY: interpolate(breath.value, [0, 1], [1.03, 0.98]) - level.value * 0.04 + (1 - enter.value) * 0.1 },
     ],
   }));
 
   return (
     <Animated.View
-      style={[
-        {
-          position: 'absolute',
-          width: w,
-          height: h,
-          top: (spec.top - SIDE_BLUR) * k,
-          [spec.side]: -w / 2,
-        },
-        style,
-      ]}
+      style={[{ position: 'absolute', width: W, height: H, left: (width - W) / 2, top: (height - H) / 2 - height * 0.08 }, style]}
     >
-      <Svg width={w} height={h}>
+      <Svg width={W} height={H}>
         <Defs>
-          <RadialGradient id={id} cx="50%" cy="50%" rx="50%" ry="50%" fx="50%" fy="50%">
-            <Stop offset="0" stopColor={colors.accent} stopOpacity={0.85} />
-            <Stop offset="0.45" stopColor={colors.accent} stopOpacity={0.5} />
-            <Stop offset="1" stopColor={colors.accent} stopOpacity={0} />
+          <RadialGradient id={id} cx="50%" cy="50%" rx="50%" ry="50%" fx="50%" fy="45%">
+            <Stop offset="0" stopColor={colors.accent} stopOpacity={0} />
+            <Stop offset="0.6" stopColor={colors.accent} stopOpacity={0} />
+            <Stop offset="0.82" stopColor={colors.accent} stopOpacity={0.16} />
+            <Stop offset="1" stopColor={colors.accent} stopOpacity={0.32} />
           </RadialGradient>
         </Defs>
-        <Ellipse cx={w / 2} cy={h / 2} rx={w / 2} ry={h / 2} fill={`url(#${id})`} />
+        <Rect x={0} y={0} width={W} height={H} fill={`url(#${id})`} />
       </Svg>
     </Animated.View>
   );
@@ -158,25 +131,8 @@ function Blob({
   phase: number;
 }) {
   const id = useId().replace(/:/g, '');
-  const t = useSharedValue(phase); // 0..1..0 — плавание
-  const glow = useSharedValue(0.5); // переливание яркости
-
-  useEffect(() => {
-    if (!running) {
-      cancelAnimation(t);
-      cancelAnimation(glow);
-      return;
-    }
-    const ease = Easing.inOut(Easing.sin);
-    t.value = withRepeat(withTiming(t.value >= 0.5 ? 0 : 1, { duration: spec.dur, easing: ease, reduceMotion: RM }), -1, true, undefined, RM);
-    glow.value = withRepeat(
-      withTiming(glow.value >= 0.5 ? 0 : 1, { duration: spec.dur * 0.63, easing: ease, reduceMotion: RM }),
-      -1,
-      true,
-      undefined,
-      RM,
-    );
-  }, [running, spec.dur, t, glow]);
+  const t = useLoop(running, spec.dur, phase); // плавание
+  const glow = useLoop(running, spec.dur * 0.63, 0.5); // переливание яркости
 
   const w = (spec.rx + BLUR) * 2 * k;
   const h = (spec.ry + BLUR) * 2 * k;

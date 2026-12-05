@@ -73,6 +73,10 @@ class Server:
             self.hotkeys = HotkeyManager(self.cfg.hotkey)
             self.hotkeys.start()
             self.app.state.hotkeys = self.hotkeys
+            if self.cfg.bar_ready:  # бар держим готовым в фоне — по горячей клавише появляется сразу
+                from .hotkey import spawn_bar
+
+                threading.Timer(4, spawn_bar, kwargs={"warm": True}).start()
         self._serve("127.0.0.1")  # страница с QR и проверка с самого ноута
         if self.cfg.bind_override and self.cfg.bind_override != "127.0.0.1":
             self._serve(self.cfg.bind_override)

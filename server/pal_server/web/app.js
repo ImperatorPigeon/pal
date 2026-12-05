@@ -262,6 +262,8 @@ async function renderSettings() {
       <div class="row"><div>Запускать с Windows</div>${tgl('autostart', s.autostart)}</div>
       <div class="row"><div>Не сохранять записи короче 5 с<div class="hint">случайные нажатия не попадут в список</div></div>
         ${tgl('skipShort', s.skipShort)}</div>
+      <div class="row"><div>Бар записи — мгновенно<div class="hint">держать бар готовым в фоне (около 100 МБ памяти)</div></div>
+        ${tgl('barReady', s.barReady)}</div>
     </div>
     <div class="sec">Обновления</div>
     <div class="block">

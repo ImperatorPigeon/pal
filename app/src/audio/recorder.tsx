@@ -69,15 +69,12 @@ export function RecorderProvider({ children }: { children: ReactNode }) {
   const elapsedMs = phase === 'idle' ? 0 : state.durationMillis;
   elapsedRef.current = state.durationMillis;
 
-  // живая волна — спокойная: громкость сглажена, новая полоска раз в два замера (~180 мс)
-  const smooth = useRef({ v: 0, n: 0 });
+  // живая волна — спокойная: громкость сглажена (полоски ещё и плавно доезжают — см. Waveform)
+  const smooth = useRef(0);
   useEffect(() => {
     if (phase !== 'recording') return;
-    const sm = smooth.current;
-    sm.v = sm.v * 0.65 + dbToLevel(state.metering) * 0.35;
-    sm.n += 1;
-    if (sm.n % 2) return;
-    const v = sm.v;
+    smooth.current = smooth.current * 0.55 + dbToLevel(state.metering) * 0.45;
+    const v = smooth.current;
     setLevels((prev) => [...prev.slice(1), v]);
   }, [state.metering, state.durationMillis, phase]);
 

@@ -59,19 +59,27 @@ def parse(combo: str) -> tuple[int, int]:
     return m, KEYS[key]
 
 
+def spawn_bar(warm: bool = False) -> None:
+    """Запустить процесс бара. warm — заранее, без записи: окно готово и спрятано, горячая клавиша
+    только показывает его (мгновенно). Бар сам закроется, когда закроется этот процесс (сервер)."""
+    import os
+
+    from .config import python_gui_exe
+
+    args = [python_gui_exe(), str(RUN_SCRIPT), "--bar", "--parent-pid", str(os.getpid())]
+    if warm:
+        args.append("--warm")
+    subprocess.Popen(args, cwd=str(RUN_SCRIPT.parent), creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+
+
 def trigger_bar() -> None:
+    # бар уже запущен (готов в фоне или пишет) — он сам решит: начать запись или сохранить
     h = kernel32.OpenEventW(0x0002, False, BAR_EVENT)  # EVENT_MODIFY_STATE
     if h:
         kernel32.SetEvent(h)
         kernel32.CloseHandle(h)
         return
-    from .config import python_gui_exe
-
-    subprocess.Popen(
-        [python_gui_exe(), str(RUN_SCRIPT), "--bar"],
-        cwd=str(RUN_SCRIPT.parent),
-        creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
-    )
+    spawn_bar()
 
 
 class HotkeyManager:

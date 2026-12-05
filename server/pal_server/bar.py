@@ -35,11 +35,14 @@ def _action(fn):
 def main() -> None:
     if sys.stdout is None:
         sys.stdout = sys.stderr = open(os.devnull, "w", encoding="utf-8")
+    warm = "--warm" in sys.argv  # запуск заранее: окно готово и спрятано, запись — по горячей клавише
+    parent = int(sys.argv[sys.argv.index("--parent-pid") + 1]) if "--parent-pid" in sys.argv else 0
     k32 = ctypes.windll.kernel32
     k32.CreateEventW.restype = wintypes.HANDLE
     ev = k32.CreateEventW(None, False, False, BAR_EVENT)  # auto-reset
-    if k32.GetLastError() == 183:  # бар уже открыт — просим его сохранить запись
-        k32.SetEvent(ev)
+    if k32.GetLastError() == 183:  # бар уже запущен
+        if not warm:  # горячая клавиша — пусть он начнёт запись или сохранит
+            k32.SetEvent(ev)
         return
 
     from .config import DATA_DIR, LOG_PATH, load_config
@@ -61,13 +64,29 @@ def main() -> None:
 
         started_at = 0
         start_error: str | None = None
+        active = False  # идёт запись (бар на экране)
 
         def info(self):
-            return {"startedAt": self.started_at, "error": self.start_error}
+            return {"active": self.active, "startedAt": self.started_at, "error": self.start_error}
+
+        def begin(self):
+            if not self.active:
+                self.started_at = int(time.time() * 1000)
+            res = self.start()
+            self.start_error = res.get("error")
+            self.active = True
+            if self.start_error:
+                log.error("бар: %s", self.start_error)
 
         def close(self):
             self.remember_place()
-            self.win_close()
+            self.active = False
+            if self._stream is not None:
+                self.stop(False)
+            if load_config().bar_ready:
+                self._win.hide()  # остаёмся готовыми к следующему нажатию
+            else:
+                self.win_close()
 
         def remember_place(self):
             """Бар перетащили — в следующий раз он появится там же (data/bar.json, физические пиксели)."""
@@ -82,12 +101,9 @@ def main() -> None:
     cfg = load_config()
     base = f"http://127.0.0.1:{cfg.port}"
     rec = BarApi(base)
-    res = rec.start()  # сразу, ещё до окна — чтобы не потерять первые слова
-    rec.started_at = int(time.time() * 1000)
-    rec.start_error = res.get("error")
-    if rec.start_error:
-        log.error("бар: %s", rec.start_error)
-    if not ensure_server(base):
+    if not warm:
+        rec.begin()  # сразу, ещё до окна — чтобы не потерять первые слова
+    if not warm and not ensure_server(base):  # заранее бар запускает сам сервер — он уже работает
         log.error("бар: сервер не запустился")
 
     # Бару видеокарта не нужна: программная отрисовка надёжнее обрезается по форме окна.
@@ -115,13 +131,32 @@ def main() -> None:
     rec._win = win
 
     def shape() -> None:
-        # окно создано скрытым. WinForms при показе возвращает свой размер, поэтому сначала показываем
+        for _ in range(200):
+            if getattr(win, "native", None) is not None:
+                break
+            time.sleep(0.02)
+        if rec.active:
+            show_bar()
+        else:  # заранее: один раз показать невидимым — первая отрисовка займёт время сейчас, а не по нажатию
+            try:
+                import numpy  # noqa: F401  — и библиотеки микрофона загрузить сейчас
+                import sounddevice  # noqa: F401
+
+                form = win.native
+                form.Invoke(_action(lambda: setattr(form, "Opacity", 0.0)))
+                win.show()
+                time.sleep(0.8)
+                if not rec.active:
+                    win.hide()
+            except Exception:  # noqa: BLE001
+                log.exception("бар: подготовка")
+        if parent:
+            threading.Thread(target=watch_parent, name="pal-bar-parent", daemon=True).start()
+
+    def show_bar() -> None:
+        # окно скрыто. WinForms при показе возвращает свой размер, поэтому сначала показываем
         # (полностью прозрачным), потом обрезаем по форме и делаем видимым
         try:
-            for _ in range(200):
-                if getattr(win, "native", None) is not None:
-                    break
-                time.sleep(0.02)
             form = win.native
             form.Invoke(_action(lambda: setattr(form, "Opacity", 0.0)))
             win.show()
@@ -186,9 +221,29 @@ def main() -> None:
     def wait_toggle() -> None:
         while k32.WaitForSingleObject(ev, 0xFFFFFFFF) == 0:
             try:
-                win.evaluate_js("window.palToggle && window.palToggle()")
+                if rec.active:  # идёт запись — сохранить
+                    win.evaluate_js("window.palToggle && window.palToggle()")
+                else:  # бар ждал в фоне — показаться и одновременно включить микрофон
+                    rec.active, rec.started_at, rec.start_error = True, int(time.time() * 1000), None
+                    win.evaluate_js(f"window.palBegin && window.palBegin({json.dumps(rec.info())})")
+                    shown = threading.Thread(target=show_bar, daemon=True)
+                    shown.start()
+                    rec.begin()
+                    if rec.start_error:  # микрофон не открылся — бар покажет ошибку и спрячется
+                        shown.join()
+                        win.evaluate_js(f"window.palBegin && window.palBegin({json.dumps(rec.info())})")
             except Exception:  # noqa: BLE001
-                log.exception("бар: сигнал сохранить")
+                log.exception("бар: горячая клавиша")
+
+    def watch_parent() -> None:
+        # pal закрыли или он перезапустился после обновления — уходим и мы (но не посреди записи)
+        import psutil
+
+        while True:
+            time.sleep(2)
+            if not psutil.pid_exists(parent) and not rec.active:
+                win.destroy()
+                return
 
     threading.Thread(target=wait_toggle, name="pal-bar-toggle", daemon=True).start()
     webview.start(shape, private_mode=False, storage_path=str(Path(LOG_PATH).parent / "webview-bar"))

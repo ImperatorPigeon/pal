@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import json
 import mimetypes
+import os
 import re
 import shutil
 import time
@@ -162,6 +163,7 @@ def register_local(app: FastAPI, store: Store, worker: Worker, cfg: Config, stat
             "autostart": _autostart(),
             "autoUpdate": cfg.auto_update,
             "skipShort": cfg.skip_short,
+            "barReady": cfg.bar_ready,
             "code": this_code(cfg, urls),
             "peers": peers.list() if peers else [],
         }
@@ -179,6 +181,12 @@ def register_local(app: FastAPI, store: Store, worker: Worker, cfg: Config, stat
             cfg.auto_update = bool(body["autoUpdate"])
         if "skipShort" in body:
             cfg.skip_short = bool(body["skipShort"])
+        if "barReady" in body:
+            cfg.bar_ready = bool(body["barReady"])
+            if cfg.bar_ready and os.name == "nt":
+                from .hotkey import spawn_bar
+
+                spawn_bar(warm=True)  # если бар уже запущен — новый просто выйдет
         if "deviceName" in body and str(body["deviceName"]).strip():
             cfg.device_name = str(body["deviceName"]).strip()[:40]
         save_config(cfg)

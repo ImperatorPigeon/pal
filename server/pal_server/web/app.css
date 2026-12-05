@@ -61,7 +61,7 @@ button { font: inherit; color: inherit; border: 0; background: none; padding: 0;
 .card.selected { background: var(--card-selected); box-shadow: inset 4px 4px 15px rgba(255,255,255,0.1), inset -4px -4px 15px rgba(255,255,255,0.1); }
 .meta-row { display: flex; align-items: center; justify-content: space-between; height: 10px; }
 .meta { display: flex; gap: 8px; font-weight: 300; font-size: 10px; }
-.status { display: flex; align-items: center; gap: 4px; font-weight: 300; font-size: 10px; line-height: 1; }
+.status { display: flex; align-items: center; gap: 4px; font-weight: 300; font-size: 10px; }
 .status img { display: block; }
 .status.error { color: var(--danger); }
 .card-title { font-weight: 600; font-size: 16px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

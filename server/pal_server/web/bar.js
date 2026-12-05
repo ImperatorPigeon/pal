@@ -64,7 +64,10 @@ function markMoment() {
 function close(delay = 0) {
   setTimeout(() => {
     $('#bar').classList.add('closing');
-    setTimeout(() => api().close(), 160);
+    setTimeout(async () => {
+      await api().close(); // бар прячется и ждёт следующего нажатия (или закрывается совсем)
+      st.phase = 'idle';
+    }, 160);
   }, delay);
 }
 
@@ -102,11 +105,14 @@ document.addEventListener('keydown', (e) => {
   else if (e.key === 'Escape') finish(false);
 });
 
-let started = false;
-async function init() {
-  if (started || !api() || !api().info) return;
-  started = true;
-  const info = await api().info();
+// запись началась (сразу при запуске бара или по горячей клавише, когда бар ждал в фоне)
+function begin(info) {
+  const bar = $('#bar');
+  bar.classList.remove('closing');
+  bar.style.animation = 'none';
+  void bar.offsetHeight; // заново проиграть появление
+  bar.style.animation = '';
+  Object.assign(st, { elapsedBefore: 0, moments: [], levels: Array(33).fill(0), msg: '' });
   if (info.error) {
     st.phase = 'error';
     st.msg = String(info.error).slice(0, 60);
@@ -117,8 +123,18 @@ async function init() {
   st.startedAt = info.startedAt;
   st.resumedAt = info.startedAt;
   st.phase = 'recording';
-  setInterval(loop, 90);
   paint();
+}
+window.palBegin = begin;
+
+let started = false;
+async function init() {
+  if (started || !api() || !api().info) return;
+  started = true;
+  setInterval(() => { if (st.phase !== 'idle') loop(); }, 90);
+  const info = await api().info();
+  if (info.active) begin(info);
+  else st.phase = 'idle'; // запущен заранее — ждём горячую клавишу
 }
 
 window.addEventListener('pywebviewready', init);
