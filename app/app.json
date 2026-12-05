@@ -6,15 +6,15 @@
     "version": "0.0.1",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
-    "userInterfaceStyle": "automatic",
+    "userInterfaceStyle": "dark",
+    "backgroundColor": "#000000",
     "ios": {
       "bundleIdentifier": "com.local.pal",
       "supportsTablet": false,
       "infoPlist": {
         "ITSAppUsesNonExemptEncryption": false,
         "NSAppTransportSecurity": {
-          "NSAllowsArbitraryLoads": true,
-          "NSAllowsLocalNetworking": true
+          "NSAllowsArbitraryLoads": true
         },
         "NSLocalNetworkUsageDescription": "pal подключается к ноуту и к Metro в локальной сети."
       }
@@ -62,7 +62,8 @@
       "expo-font",
       "expo-background-task",
       ["llama.rn", { "enableEntitlements": false, "enableOpenCLAndHexagon": false }],
-      "./plugins/withPalIntents.js"
+      "./plugins/withPalIntents.js",
+      "./plugins/withPalAts.js"
     ]
   }
 }

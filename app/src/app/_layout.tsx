@@ -3,7 +3,7 @@ import { ActivityIndicator, AppState, StyleSheet, Text, View } from 'react-nativ
 import * as Notifications from 'expo-notifications';
 import { syncNow } from '../sync/sync';
 import { registerBackgroundSync } from '../sync/background';
-import { Stack, router } from 'expo-router';
+import { DarkTheme, Stack, ThemeProvider, router } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import {
@@ -113,15 +113,23 @@ export default function RootLayout() {
         <OpenNewRecording />
         <SyncDriver />
         <OpenFromNotification />
-        <View style={s.root}>
-          <Background />
-          <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: 'transparent' } }} />
-          <RecorderBar />
-        </View>
+        {/* тема навигации со своим прозрачным фоном: иначе она закрашивает градиент светло-серым */}
+        <ThemeProvider value={NAV_THEME}>
+          <View style={s.root}>
+            <Background />
+            <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: 'transparent' } }} />
+            <RecorderBar />
+          </View>
+        </ThemeProvider>
       </RecorderProvider>
     </SafeAreaProvider>
   );
 }
+
+const NAV_THEME = {
+  ...DarkTheme,
+  colors: { ...DarkTheme.colors, background: 'transparent', card: 'transparent', primary: colors.accent },
+};
 
 const s = StyleSheet.create({
   root: { flex: 1, backgroundColor: colors.frame },
