@@ -26,7 +26,7 @@ from pathlib import Path
 from fastapi import Depends, FastAPI, File, Form, HTTPException, Request, UploadFile
 from fastapi.responses import FileResponse
 
-from .config import AUDIO_DIR, Config
+from .config import AUDIO_DIR, Config, save_config
 from .extract import refresh_extras
 from .store import Store, now_ms
 from .worker import Worker, probe_duration
@@ -131,6 +131,26 @@ def register_local(app: FastAPI, store: Store, worker: Worker, cfg: Config, stat
         elif "transcriptEdited" in body or body.get("revertTranscript"):
             refresh_extras(store, rid)  # пункты и цитата — по исправленному тексту
         return store.get(rid)
+
+    # --- горячая клавиша бара записи ---
+    @app.get("/local/api/hotkey", dependencies=dep)
+    def get_hotkey(request: Request):
+        mgr = getattr(request.app.state, "hotkeys", None)
+        return {"hotkey": cfg.hotkey, "error": mgr.error if mgr else "горячие клавиши не запущены"}
+
+    @app.put("/local/api/hotkey", dependencies=dep)
+    async def put_hotkey(request: Request):
+        body = await request.json()
+        combo = str(body.get("hotkey", "")).lower().replace(" ", "")
+        mgr = getattr(request.app.state, "hotkeys", None)
+        if not mgr:
+            raise HTTPException(503, "горячие клавиши не запущены")
+        err = mgr.set(combo)
+        if err:
+            raise HTTPException(400, err)
+        cfg.hotkey = combo
+        save_config(cfg)
+        return {"hotkey": combo, "error": None}
 
     @app.get("/local/api/recordings/{rid}/audio", dependencies=dep)
     def audio(rid: str):

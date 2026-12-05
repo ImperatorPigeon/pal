@@ -26,6 +26,8 @@ class Config:
     asr_model: str = "v3_e2e_rnnt"
     # Пусто = слушать только Tailscale (100.x). Для отладки можно указать, например, "127.0.0.1".
     bind_override: str = ""
+    # глобальная горячая клавиша бара записи (меняется в окне pal → настройки)
+    hotkey: str = "ctrl+shift+space"
 
 
 def load_config() -> Config:

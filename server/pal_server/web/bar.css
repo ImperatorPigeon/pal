@@ -1,0 +1,53 @@
+/* Бар быстрой записи. Значения — из Figma (узел «bar» 409×90, отступ 16). Окно ровно по бару, углы обрезает Windows (bar.py). */
+@font-face { font-family: Geologica; font-weight: 400; src: url(/app/fonts/Geologica_400Regular.ttf); }
+
+:root { --accent: #f279ce; }
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; background: #000; overflow: hidden; user-select: none; }
+html { zoom: 0.6667; } /* бар в 1,5 раза меньше макета — тот же ZOOM в bar.py */
+body { font-family: Geologica, "Segoe UI", sans-serif; color: #fff; -webkit-font-smoothing: antialiased; }
+button { font: inherit; color: inherit; border: 0; background: none; padding: 0; cursor: pointer; }
+.hidden { display: none !important; }
+
+.bar {
+  position: absolute; left: 0; top: 0; width: 409px; height: 90px;
+  border-radius: 64px; background: #000; overflow: hidden;
+  animation: appear 0.18s ease-out;
+}
+@keyframes appear { from { opacity: 0; transform: translateY(-8px) scale(0.98); } }
+.bar.closing { transition: opacity 0.15s, transform 0.15s; opacity: 0; transform: translateY(-8px) scale(0.98); }
+
+/* шары: два розовых и белый, размыты на 50px, прозрачность 0.6 — переливаются, пока идёт запись */
+.blobs { position: absolute; inset: 0; pointer-events: none; --lvl: 0; }
+.blob {
+  position: absolute; border-radius: 50%; opacity: 0.6; filter: blur(50px);
+  animation-timing-function: ease-in-out; animation-iteration-count: infinite; animation-direction: alternate;
+}
+.b1 { left: 0; top: 1.5px; width: 232px; height: 111px; background: var(--accent); animation-name: d1; animation-duration: 4.2s; }
+.b2 { left: 192.6px; top: 0; width: 232px; height: 111px; background: var(--accent); animation-name: d2; animation-duration: 5.3s; }
+.b3 { left: 28.9px; top: 54.7px; width: 368px; height: 111px; background: #fff; animation-name: d3; animation-duration: 6.4s; }
+@keyframes d1 { from { transform: translate(-10px, 4px) scale(calc(1 + var(--lvl) * 0.15)); } to { transform: translate(18px, -6px) scale(calc(1.08 + var(--lvl) * 0.15)); } }
+@keyframes d2 { from { transform: translate(10px, -4px) scale(calc(1.05 + var(--lvl) * 0.15)); } to { transform: translate(-20px, 6px) scale(calc(0.95 + var(--lvl) * 0.15)); } }
+@keyframes d3 { from { transform: translate(0, 6px) scale(calc(1 + var(--lvl) * 0.12)); opacity: 0.5; } to { transform: translate(-14px, -8px) scale(calc(1.06 + var(--lvl) * 0.12)); opacity: 0.65; } }
+.bar.paused .blob { animation-play-state: paused; }
+
+/* тянуть бар можно за любое пустое место */
+.drag { position: absolute; inset: 0; }
+
+.row {
+  position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; gap: 24px;
+  pointer-events: none;
+}
+.row > * { pointer-events: auto; }
+.btn58 { width: 58px; height: 58px; display: flex; flex: none; }
+.round58 { border-radius: 50%; background: rgba(255, 255, 255, 0.25); align-items: center; justify-content: center; }
+.round58 .bars { display: flex; gap: 7px; }
+.round58 .bars i { width: 6px; height: 24px; border-radius: 3px; background: #fff; }
+
+.mid { width: 213px; display: flex; flex-direction: column; align-items: center; gap: 8px; }
+.wave { width: 213px; height: 35px; display: flex; align-items: center; justify-content: space-between; cursor: pointer; }
+.wave i { width: 3px; border-radius: 1.5px; background: #fff; transition: height 0.09s linear; }
+.wave.flash i { background: var(--accent); }
+.timer { display: flex; align-items: center; gap: 4px; font-size: 14px; line-height: 10px; height: 10px; white-space: nowrap; }
+.timer img.blink { animation: blink 1.2s steps(1) infinite; }
+@keyframes blink { 50% { opacity: 0.2; } }

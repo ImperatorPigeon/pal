@@ -1,0 +1,25 @@
+﻿<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <title>pal — запись</title>
+  <link rel="stylesheet" href="/app/bar.css?v=5">
+</head>
+<body>
+  <!-- макет Figma «bar» 425×109: шары, слева пауза/продолжить, по центру волна и таймер, справа сохранить -->
+  <div id="bar" class="bar">
+    <div class="blobs"><div class="blob b1"></div><div class="blob b2"></div><div class="blob b3"></div></div>
+    <div class="pywebview-drag-region drag"></div>
+    <div class="row">
+      <button id="pause" class="btn58 round58" title="Пауза (пробел)"><span class="bars"><i></i><i></i></span></button>
+      <button id="resume" class="btn58 hidden" title="Продолжить (пробел)"><img src="/app/icons/rec-play.svg" width="58" height="58" alt=""></button>
+      <div class="mid">
+        <div id="wave" class="wave" title="Отметить момент"></div>
+        <div class="timer"><img id="dot" src="/app/icons/timer-dot.svg" width="10" height="10" alt=""><span id="timer">00:00:00</span></div>
+      </div>
+      <button id="save" class="btn58" title="Сохранить (Enter или горячая клавиша ещё раз)"><img src="/app/icons/rec-save.svg" width="58" height="58" alt=""></button>
+    </div>
+  </div>
+  <script src="/app/bar.js?v=5"></script>
+</body>
+</html>

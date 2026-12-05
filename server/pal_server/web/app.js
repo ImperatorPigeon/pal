@@ -226,7 +226,8 @@ function setupPlayer(r) {
 // ---------- настройки ----------
 async function renderSettings() {
   let st = {};
-  try { st = await api('/status'); } catch { /* сервер перезапускается */ }
+  let hk = { hotkey: '', error: null };
+  try { [st, hk] = await Promise.all([api('/status'), api('/hotkey')]); } catch { /* сервер перезапускается */ }
   $('#screen').innerHTML = `<div class="settings">
     <div class="header" style="margin-bottom:8px">
       <button data-act="back">${icon('back-button', 38, 38)}</button>
@@ -246,11 +247,64 @@ async function renderSettings() {
       ${(st.history || []).length ? `<div class="small">${st.history.map(esc).join('<br>')}</div>` : ''}
     </div>
     <div class="block">
+      <div class="h18">Быстрая запись</div>
+      <div class="row"><div>Из любого окна<div class="hint" id="hk-hint">${hk.error ? esc(hk.error) : 'сверху появится бар, запись начнётся сразу · ещё раз — сохранить'}</div></div>
+        <button class="btn" data-act="hotkey" id="hk-btn">${esc(hotkeyLabel(hk.hotkey) || '—')}</button></div>
+    </div>
+    <div class="block">
       <div class="h18">Горячие клавиши</div>
       <div class="small">Пробел — начать запись · во время записи: пробел — пауза, Enter — сохранить, M — момент, Esc — выбросить<br>
       Ctrl+F — поиск · Esc — назад · долгое нажатие или Ctrl+клик по карточке — выбрать несколько</div>
     </div>
   </div>`;
+}
+
+// «ctrl+shift+space» ⇄ «Ctrl + Shift + Space»
+const KEY_NAMES = { ctrl: 'Ctrl', shift: 'Shift', alt: 'Alt', win: 'Win', space: 'Space', enter: 'Enter', tab: 'Tab',
+  backspace: 'Backspace', insert: 'Insert', delete: 'Delete', home: 'Home', end: 'End', pageup: 'PageUp',
+  pagedown: 'PageDown', pause: 'Pause', up: '↑', down: '↓', left: '←', right: '→' };
+function hotkeyLabel(combo) {
+  return (combo || '').split('+').filter(Boolean)
+    .map((k) => KEY_NAMES[k] || (/^f\d+$/.test(k) ? k.toUpperCase() : k.toUpperCase())).join(' + ');
+}
+
+// код клавиши браузера → имя для сервера (по физической клавише, чтобы работало и в русской раскладке)
+function keyName(e) {
+  const c = e.code;
+  if (/^Key[A-Z]$/.test(c)) return c.slice(3).toLowerCase();
+  if (/^Digit\d$/.test(c)) return c.slice(5);
+  if (/^F\d{1,2}$/.test(c)) return c.toLowerCase();
+  const map = { Space: 'space', Enter: 'enter', Tab: 'tab', Backspace: 'backspace', Insert: 'insert', Delete: 'delete',
+    Home: 'home', End: 'end', PageUp: 'pageup', PageDown: 'pagedown', Pause: 'pause', ArrowUp: 'up', ArrowDown: 'down',
+    ArrowLeft: 'left', ArrowRight: 'right', Backquote: '`', Minus: '-', Equal: '=', BracketLeft: '[', BracketRight: ']',
+    Semicolon: ';', Quote: "'", Comma: ',', Period: '.', Slash: '/', Backslash: '\\' };
+  return map[c] || null;
+}
+
+let capturingHotkey = false;
+function captureHotkey() {
+  capturingHotkey = true;
+  $('#hk-btn').textContent = 'нажми сочетание…';
+  $('#hk-hint').textContent = 'например Ctrl + Shift + Space · Esc — отмена';
+}
+
+async function onHotkeyCapture(e) {
+  e.preventDefault();
+  e.stopPropagation();
+  if (e.key === 'Escape') { capturingHotkey = false; return void renderSettings(); }
+  const key = keyName(e);
+  if (!key) return; // нажали только Ctrl/Shift/Alt — ждём основную клавишу
+  const combo = [e.ctrlKey && 'ctrl', e.altKey && 'alt', e.shiftKey && 'shift', e.metaKey && 'win', key].filter(Boolean).join('+');
+  capturingHotkey = false;
+  try {
+    await api('/hotkey', { method: 'PUT', body: JSON.stringify({ hotkey: combo }) });
+    toast(`быстрая запись: ${hotkeyLabel(combo)}`);
+    void renderSettings();
+  } catch (err) {
+    $('#hk-btn').textContent = hotkeyLabel(combo);
+    $('#hk-hint').textContent = `не получилось: ${err.message}`;
+    setTimeout(() => void renderSettings(), 2500);
+  }
 }
 
 function render() {
@@ -322,6 +376,7 @@ document.addEventListener('click', async (e) => {
         return copyText(text, 'скопировано для Claude');
       }
       case 'qr': return void window.open('/local/pair', '_blank');
+      case 'hotkey': return captureHotkey();
       case 'play':
         if (!player) return;
         if (player.audio.paused) await player.audio.play(); else player.audio.pause();
@@ -566,6 +621,7 @@ $('#rec-discard').onclick = () => finishRecording(false);
 wave.onclick = markMoment;
 
 document.addEventListener('keydown', (e) => {
+  if (capturingHotkey) return void onHotkeyCapture(e);
   const typing = ['INPUT', 'TEXTAREA'].includes(document.activeElement?.tagName);
   if (recorder.phase !== 'idle') {
     if (e.code === 'Space') { e.preventDefault(); recorder.phase === 'recording' ? pauseRecording() : resumeRecording(); }

@@ -59,6 +59,12 @@ class Server:
 
     def start(self) -> None:
         self.worker.start()
+        if os.name == "nt":
+            from .hotkey import HotkeyManager
+
+            self.hotkeys = HotkeyManager(self.cfg.hotkey)
+            self.hotkeys.start()
+            self.app.state.hotkeys = self.hotkeys
         self._serve("127.0.0.1")  # страница с QR и проверка с самого ноута
         if self.cfg.bind_override and self.cfg.bind_override != "127.0.0.1":
             self._serve(self.cfg.bind_override)
@@ -124,6 +130,8 @@ def run_tray(srv: Server) -> None:
     import pystray
     from PIL import Image, ImageDraw
 
+    from .hotkey import trigger_bar
+
     def make_icon(busy: bool) -> Image.Image:
         img = Image.new("RGBA", (64, 64), (0, 0, 0, 0))
         d = ImageDraw.Draw(img)
@@ -162,6 +170,7 @@ def run_tray(srv: Server) -> None:
         pystray.MenuItem(model_text, None, enabled=False),
         pystray.Menu.SEPARATOR,
         pystray.MenuItem("Открыть pal", open_window, default=True),
+        pystray.MenuItem("Быстрая запись (бар)", lambda: trigger_bar()),
         pystray.MenuItem("QR для телефона", lambda: webbrowser.open(f"http://127.0.0.1:{srv.cfg.port}/local/pair")),
         pystray.MenuItem("Папка для файлов (inbox)", lambda: open_path(INBOX_DIR)),
         pystray.MenuItem("Папка с записями", lambda: open_path(DATA_DIR)),

@@ -20,7 +20,7 @@ from pathlib import Path
 
 import httpx
 
-from .config import LOG_PATH, load_config, python_gui_exe
+from .config import INBOX_DIR, LOG_PATH, load_config, python_gui_exe
 from .worker import ensure_ffmpeg
 
 log = logging.getLogger("pal.window")
@@ -103,7 +103,18 @@ class Recorder:
                 return None
             if not pcm:
                 return {"error": "пустая запись"}
-            return self._upload(pcm, meta or {})
+            try:
+                return self._upload(pcm, meta or {})
+            except Exception:  # noqa: BLE001
+                # сервер не принял — не теряем звук: кладём WAV в inbox, сервер подхватит его сам
+                log.exception("отправка записи, сохраняю в inbox")
+                dst = INBOX_DIR / f"pal-{time.strftime('%Y-%m-%d_%H-%M-%S')}.wav"
+                with wave.open(str(dst), "wb") as w:
+                    w.setnchannels(1)
+                    w.setsampwidth(2)
+                    w.setframerate(RATE)
+                    w.writeframes(pcm)
+                return {"error": "сервер не ответил — запись сохранена в папку inbox, распознается позже"}
         except Exception as e:  # noqa: BLE001
             log.exception("сохранение записи")
             return {"error": str(e)}
