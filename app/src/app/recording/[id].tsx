@@ -1,0 +1,215 @@
+// Экран «Запись детально» (макет iPhone 13 & 14 - 2):
+// мета → заголовок → пункты → цитата → плеер → длительность → транскрипт → действия.
+import { useEffect, useState } from 'react';
+import { Alert, KeyboardAvoidingView, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { router, useLocalSearchParams } from 'expo-router';
+import * as Clipboard from 'expo-clipboard';
+import * as Haptics from 'expo-haptics';
+import { audioUri, deleteAudio } from '../../audio/files';
+import { retranscribe } from '../../audio/transcribe';
+import { Player } from '../../components/Player';
+import { recordingTitle } from '../../components/RecordingCard';
+import { BackButton, Pill, SettingsButton, Sheet, StatusTag } from '../../components/ui';
+import { addWord } from '../../data/dictionary';
+import { useLiveQuery } from '../../data/hooks';
+import {
+  deleteRecording,
+  displayText,
+  editRecordingManually,
+  getRecording,
+  revertTranscriptEdit,
+} from '../../data/recordings';
+import { buildSummaryText, shareText } from '../../lib/claude';
+import { durationHuman, longDate, shortDate } from '../../lib/format';
+import { colors, layout, spacing, type } from '../../theme';
+
+export default function RecordingScreen() {
+  const { id } = useLocalSearchParams<{ id: string }>();
+  const { data: rec, loaded } = useLiveQuery(() => getRecording(id), [id], null);
+
+  const [title, setTitle] = useState('');
+  const [text, setText] = useState('');
+  const [editingText, setEditingText] = useState(false);
+  const [selection, setSelection] = useState({ start: 0, end: 0 });
+  const [toast, setToast] = useState<string | null>(null);
+
+  // подтягиваем свежие данные, пока я не редактирую
+  useEffect(() => {
+    if (!rec) return;
+    setTitle(recordingTitle(rec));
+    if (!editingText) setText(displayText(rec));
+  }, [rec, editingText]);
+
+  const flash = (msg: string) => {
+    setToast(msg);
+    setTimeout(() => setToast(null), 1800);
+  };
+
+  if (!rec) {
+    return (
+      <Sheet>
+        <View style={s.pad}>
+          <View style={s.header}>
+            <BackButton onPress={() => router.back()} />
+          </View>
+          {loaded ? <Text style={type.body}>Запись не найдена.</Text> : null}
+        </View>
+      </Sheet>
+    );
+  }
+
+  const selectedWord = text.slice(selection.start, selection.end).trim();
+  const edited = rec.transcriptEdited !== null;
+  const pinnedQuote = rec.quotes.find((q) => q.pinned) ?? rec.quotes[0];
+
+  const saveTitle = async () => {
+    const t = title.trim();
+    if (t && t !== recordingTitle(rec)) await editRecordingManually(rec.id, 'title', { title: t });
+  };
+
+  const saveText = async () => {
+    setEditingText(false);
+    if (text !== displayText(rec)) await editRecordingManually(rec.id, 'transcript', { transcriptEdited: text });
+  };
+
+  const toDictionary = async () => {
+    const ok = await addWord(selectedWord);
+    void Haptics.selectionAsync();
+    flash(ok ? `«${selectedWord}» в словарике` : 'уже есть в словарике');
+    setSelection({ start: selection.end, end: selection.end });
+  };
+
+  const sendToClaude = async () => shareText(await buildSummaryText({ ...rec, transcriptEdited: text }));
+
+  const copy = async () => {
+    await Clipboard.setStringAsync(text);
+    flash('скопировано');
+  };
+
+  const remove = () =>
+    Alert.alert('Удалить запись?', 'Аудио и текст удалятся с телефона.', [
+      { text: 'Отмена', style: 'cancel' },
+      {
+        text: 'Удалить',
+        style: 'destructive',
+        onPress: async () => {
+          deleteAudio(rec.audioFile);
+          await deleteRecording(rec.id);
+          router.back();
+        },
+      },
+    ]);
+
+  const rerun = () =>
+    Alert.alert(
+      'Распознать заново?',
+      edited ? 'Твоя правка текста останется, обновится только исходный текст.' : 'Текст распознается ещё раз на телефоне.',
+      [
+        { text: 'Отмена', style: 'cancel' },
+        { text: 'Распознать', onPress: () => retranscribe(rec.id) },
+      ],
+    );
+
+  const busy = rec.status === 'recorded' || rec.status === 'transcribing';
+
+  return (
+    <Sheet>
+      <KeyboardAvoidingView behavior="padding" style={{ flex: 1 }}>
+        <ScrollView contentContainerStyle={s.pad} keyboardShouldPersistTaps="handled">
+          <View style={s.header}>
+            <BackButton onPress={() => router.back()} />
+            <Text style={type.headerDate}>{longDate(rec.createdAt)}</Text>
+            <SettingsButton onPress={() => router.push('/settings')} />
+          </View>
+
+          <View style={s.block}>
+            <View style={s.metaRow}>
+              <Text style={type.meta}>{shortDate(rec.createdAt)}</Text>
+              <StatusTag status={rec.status} />
+            </View>
+            <TextInput
+              value={title}
+              onChangeText={setTitle}
+              onEndEditing={saveTitle}
+              style={[type.cardTitle, s.input]}
+              multiline
+              blurOnSubmit
+              returnKeyType="done"
+            />
+            {rec.bullets.length ? (
+              <View style={{ gap: spacing.xxs }}>
+                {rec.bullets.map((b, i) => (
+                  <Text key={i} style={type.body}>
+                    — {b}
+                  </Text>
+                ))}
+              </View>
+            ) : null}
+            {pinnedQuote ? <Text style={type.cardTitle}>«{pinnedQuote.text}»</Text> : null}
+          </View>
+
+          <Player uri={audioUri(rec.audioFile)} durationSec={rec.durationSec} moments={rec.moments} />
+
+          <View style={s.block}>
+            <View style={s.metaRow}>
+              <Text style={type.meta}>{durationHuman(rec.durationSec)}</Text>
+              {edited && !editingText ? (
+                <Text style={[type.meta, s.link]} onPress={() => revertTranscriptEdit(rec.id)}>
+                  правлено · вернуть как сказано
+                </Text>
+              ) : null}
+            </View>
+
+            {rec.status === 'error' ? (
+              <View style={{ gap: spacing.sm, alignItems: 'flex-start' }}>
+                <Text style={[type.body, { color: colors.danger }]}>Не получилось распознать: {rec.errorMessage}</Text>
+                <Pill title="повторить" onPress={() => retranscribe(rec.id)} />
+              </View>
+            ) : null}
+
+            {busy && !text ? (
+              <Text style={[type.body, { color: colors.muted }]}>распознаю текст…</Text>
+            ) : (
+              <TextInput
+                value={text}
+                onChangeText={setText}
+                onFocus={() => setEditingText(true)}
+                onBlur={saveText}
+                onSelectionChange={(e) => setSelection(e.nativeEvent.selection)}
+                multiline
+                scrollEnabled={false}
+                placeholder={rec.status === 'transcribed' ? 'тишина — текста нет' : ''}
+                placeholderTextColor={colors.muted}
+                style={[type.body, s.input]}
+              />
+            )}
+
+            {selectedWord && selectedWord.length <= 40 && !selectedWord.includes('\n') ? (
+              <Pill title={`в словарик: «${selectedWord}»`} onPress={toDictionary} style={s.selfStart} />
+            ) : null}
+          </View>
+
+          <View style={s.actions}>
+            <Pill title="в Claude" onPress={sendToClaude} disabled={!text} />
+            <Pill title="копировать" variant="light" onPress={copy} disabled={!text} />
+            <Pill title="распознать заново" variant="light" onPress={rerun} disabled={busy} />
+            <Pill title="удалить" variant="danger" onPress={remove} />
+          </View>
+          {toast ? <Text style={[type.meta, s.toast]}>{toast}</Text> : null}
+        </ScrollView>
+      </KeyboardAvoidingView>
+    </Sheet>
+  );
+}
+
+const s = StyleSheet.create({
+  pad: { paddingHorizontal: layout.sheetPadX, paddingBottom: layout.sheetPadBottom, gap: spacing.xl },
+  header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  block: { gap: spacing.md },
+  metaRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-end' },
+  input: { padding: 0, margin: 0, textAlignVertical: 'top' },
+  link: { textDecorationLine: 'underline' },
+  actions: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm },
+  selfStart: { alignSelf: 'flex-start' },
+  toast: { textAlign: 'center', color: colors.muted },
+});

@@ -1,0 +1,145 @@
+// Настройки: распознавание, шаблоны Claude, словарик, хранение, ноут (фаза 3), диагностика.
+import { useEffect, useState } from 'react';
+import { ScrollView, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
+import { router } from 'expo-router';
+import { ExpoSpeechRecognitionModule } from 'expo-speech-recognition';
+import { audioDirSizeBytes } from '../audio/files';
+import { LOCALE } from '../audio/transcribe';
+import { BackButton, Pill, SectionTitle, Sheet } from '../components/ui';
+import { useLiveQuery } from '../data/hooks';
+import { DEFAULT_SETTINGS, getSettings, setSetting, type Settings } from '../data/settings';
+import { colors, fonts, layout, spacing, type } from '../theme';
+
+function Row({ label, hint, children }: { label: string; hint?: string; children: React.ReactNode }) {
+  return (
+    <View style={s.row}>
+      <View style={{ flex: 1, gap: 2 }}>
+        <Text style={type.body}>{label}</Text>
+        {hint ? <Text style={[type.meta, { color: colors.muted }]}>{hint}</Text> : null}
+      </View>
+      {children}
+    </View>
+  );
+}
+
+function TemplateEditor({ k, label }: { k: 'templateSummary' | 'templateReflection'; label: string }) {
+  const { data } = useLiveQuery<Settings>(getSettings, [], DEFAULT_SETTINGS);
+  const [value, setValue] = useState(data[k]);
+  useEffect(() => setValue(data[k]), [data, k]);
+  return (
+    <View style={{ gap: spacing.xs }}>
+      <Text style={type.meta}>{label}</Text>
+      <TextInput
+        value={value}
+        onChangeText={setValue}
+        onEndEditing={() => setSetting(k, value.trim() || DEFAULT_SETTINGS[k])}
+        multiline
+        style={s.template}
+      />
+    </View>
+  );
+}
+
+export default function SettingsScreen() {
+  const { data: settings } = useLiveQuery<Settings>(getSettings, [], DEFAULT_SETTINGS);
+  const [diag, setDiag] = useState<string[]>([]);
+  const [sizeMb, setSizeMb] = useState<number | null>(null);
+
+  useEffect(() => {
+    try {
+      setSizeMb(audioDirSizeBytes() / 1024 / 1024);
+    } catch {
+      setSizeMb(null);
+    }
+    (async () => {
+      const lines: string[] = [];
+      try {
+        const loc = await ExpoSpeechRecognitionModule.getSupportedLocales({});
+        const norm = (l: string) => l.toLowerCase().replace('_', '-');
+        lines.push(`${LOCALE} поддерживается: ${loc.locales.some((l) => norm(l) === 'ru-ru') ? 'да' : 'нет'}`);
+        lines.push(
+          `${LOCALE} скачан на телефон (офлайн): ${loc.installedLocales.some((l) => norm(l) === 'ru-ru') ? 'да' : 'нет'}`,
+        );
+      } catch (e) {
+        lines.push(`проверка языков: ${String(e)}`);
+      }
+      const perm = await ExpoSpeechRecognitionModule.getPermissionsAsync();
+      lines.push(`доступ к распознаванию: ${perm.granted ? 'да' : 'нет'}`);
+      setDiag(lines);
+    })();
+  }, []);
+
+  return (
+    <Sheet>
+      <ScrollView contentContainerStyle={s.pad} keyboardShouldPersistTaps="handled">
+        <View style={s.header}>
+          <BackButton onPress={() => router.back()} />
+          <Text style={type.headerDate}>Настройки</Text>
+          <View style={{ width: layout.iconButton }} />
+        </View>
+
+        <SectionTitle>Распознавание</SectionTitle>
+        <Row label="Язык" hint="пока только русский">
+          <Text style={type.body}>{LOCALE}</Text>
+        </Row>
+        <Row label="Только на телефоне" hint="аудио не уходит в Apple, работает без сети">
+          <Switch value={settings.onDeviceOnly} onValueChange={(v) => setSetting('onDeviceOnly', v)} />
+        </Row>
+        <Row label="Словарик" hint="подсказки для распознавания и для Claude">
+          <Pill title="открыть" variant="light" onPress={() => router.push('/dictionary')} />
+        </Row>
+
+        <SectionTitle>Claude</SectionTitle>
+        <Row label="Подставлять словарик" hint="вместо {словарик} в шаблоне">
+          <Switch value={settings.dictionaryInPrompt} onValueChange={(v) => setSetting('dictionaryInPrompt', v)} />
+        </Row>
+        <View style={{ gap: spacing.lg, marginTop: spacing.sm }}>
+          <TemplateEditor k="templateSummary" label="Шаблон «саммари» (кнопка «в Claude»)" />
+          <TemplateEditor k="templateReflection" label="Шаблон «рефлексия за период» (фаза 6)" />
+        </View>
+
+        <SectionTitle>Ноут</SectionTitle>
+        <Text style={[type.body, { color: colors.muted }]}>
+          Сопряжение по QR и синхронизация появятся в фазе 3.
+        </Text>
+
+        <SectionTitle>Хранение</SectionTitle>
+        <Row label="Аудио занимает" hint="удаление по сроку — позже">
+          <Text style={type.body}>{sizeMb === null ? '—' : `${sizeMb.toFixed(1)} МБ`}</Text>
+        </Row>
+
+        <SectionTitle>Диагностика</SectionTitle>
+        {diag.map((l) => (
+          <Text key={l} style={[type.meta, s.mono]}>
+            {l}
+          </Text>
+        ))}
+      </ScrollView>
+    </Sheet>
+  );
+}
+
+const s = StyleSheet.create({
+  pad: { paddingHorizontal: layout.sheetPadX, paddingBottom: layout.sheetPadBottom },
+  header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  row: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.md,
+    borderTopWidth: 1,
+    borderTopColor: colors.ink,
+    paddingVertical: spacing.md,
+  },
+  template: {
+    fontFamily: fonts.regular,
+    fontSize: 14,
+    color: colors.ink,
+    borderWidth: 1,
+    borderColor: colors.inkSoft,
+    borderRadius: 8,
+    padding: spacing.md,
+    minHeight: 90,
+    textAlignVertical: 'top',
+  },
+  mono: { color: colors.inkSoft, marginBottom: 2 },
+});
