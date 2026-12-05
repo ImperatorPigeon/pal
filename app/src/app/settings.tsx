@@ -4,6 +4,7 @@ import { ScrollView, StyleSheet, Switch, Text, TextInput, View } from 'react-nat
 import { router } from 'expo-router';
 import { ExpoSpeechRecognitionModule } from 'expo-speech-recognition';
 import { audioDirSizeBytes } from '../audio/files';
+import { askNotifyPermission } from '../lib/notify';
 import { LOCALE } from '../audio/transcribe';
 import { BackButton, Pill, SectionTitle, Sheet } from '../components/ui';
 import { useLiveQuery } from '../data/hooks';
@@ -104,6 +105,13 @@ export default function SettingsScreen() {
         </Row>
         <Row label="Словарик" hint="подсказки для распознавания и для Claude">
           <Pill title="открыть" variant="light" onPress={() => router.push('/dictionary')} />
+        </Row>
+
+        <Row label="Уведомление «текст готов»" hint="если приложение свёрнуто">
+          <Switch
+            value={settings.notifyTextReady}
+            onValueChange={async (v) => setSetting('notifyTextReady', v ? await askNotifyPermission() : false)}
+          />
         </Row>
 
         <SectionTitle>Claude</SectionTitle>

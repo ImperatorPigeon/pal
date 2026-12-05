@@ -7,6 +7,7 @@ export const DEFAULT_SETTINGS = {
   wifiOnly: false, // отправлять аудио только по Wi-Fi
   syncCursor: 0, // время ноута, до которого мы уже забрали изменения
   dictionaryInPrompt: true,
+  notifyTextReady: false, // уведомление «текст готов», когда приложение свёрнуто
   templateSummary:
     'вот расшифровка моей голосовой заметки. исправь неправильно распознанные названия (словарик: {словарик}), выдели суть, задачи и даты.',
   templateReflection:

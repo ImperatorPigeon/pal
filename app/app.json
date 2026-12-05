@@ -12,7 +12,10 @@
       "supportsTablet": false,
       "infoPlist": {
         "ITSAppUsesNonExemptEncryption": false,
-        "NSAppTransportSecurity": { "NSAllowsArbitraryLoads": true, "NSAllowsLocalNetworking": true },
+        "NSAppTransportSecurity": {
+          "NSAllowsArbitraryLoads": true,
+          "NSAllowsLocalNetworking": true
+        },
         "NSLocalNetworkUsageDescription": "pal подключается к ноуту и к Metro в локальной сети."
       }
     },
@@ -56,7 +59,9 @@
       "expo-sharing",
       "expo-router",
       "expo-asset",
-      "expo-font"
+      "expo-font",
+      "expo-background-task",
+      ["llama.rn", { "enableEntitlements": false, "enableOpenCLAndHexagon": false }]
     ]
   }
 }

@@ -6,6 +6,7 @@ import { getSettings } from '../data/settings';
 import type { Segment } from '../data/types';
 import { audioUri } from './files';
 import { syncNow } from '../sync/sync';
+import { notifyTextReady } from '../lib/notify';
 
 export const LOCALE = 'ru-RU';
 
@@ -97,6 +98,7 @@ export async function processQueue(): Promise<void> {
           status: 'transcribed',
           processedBy: { ...next.processedBy, transcript: 'apple' },
         });
+        if (res.text) void notifyTextReady(next.id, next.title || res.text.slice(0, 80));
       } catch (e) {
         await updateRecording(next.id, {
           status: 'error',

@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, AppState, StyleSheet, Text, View } from 'react-native';
+import * as Notifications from 'expo-notifications';
 import { syncNow } from '../sync/sync';
+import { registerBackgroundSync } from '../sync/background';
 import { Stack, router } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
@@ -27,6 +29,21 @@ function OpenNewRecording() {
       router.push(`/recording/${lastSavedId}`);
     }
   }, [lastSavedId]);
+  return null;
+}
+
+/** Тап по уведомлению «текст готов» → открыть запись. */
+function OpenFromNotification() {
+  const last = Notifications.useLastNotificationResponse();
+  const seen = useRef<string | null>(null);
+  useEffect(() => {
+    const id = last?.notification.request.content.data?.recordingId;
+    const key = last?.notification.request.identifier ?? null;
+    if (typeof id === 'string' && key !== seen.current) {
+      seen.current = key;
+      router.push(`/recording/${id}`);
+    }
+  }, [last]);
   return null;
 }
 
@@ -68,6 +85,7 @@ export default function RootLayout() {
       .then(() => {
         setDbReady(true);
         void recoverQueue();
+        void registerBackgroundSync();
       })
       .catch((e) => setDbError(String(e)));
   }, []);
@@ -93,6 +111,7 @@ export default function RootLayout() {
         <StatusBar style="dark" />
         <OpenNewRecording />
         <SyncDriver />
+        <OpenFromNotification />
         <View style={s.root}>
           <View style={s.screens}>
             <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.frame } }} />
