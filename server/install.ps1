@@ -112,7 +112,10 @@ try {
       $f = Join-Path $Tmp 'OllamaSetup.exe'
       Get-File 'https://ollama.com/download/OllamaSetup.exe' $f
       Test-Signed $f 'Ollama'
-      Start-Process $f -Wait -ArgumentList '/VERYSILENT', '/NORESTART', '/SUPPRESSMSGBOXES'
+      # без -Wait: установщик в конце запускает фоновое приложение Ollama, и -Wait ждал бы его вечно
+      $p = Start-Process $f -PassThru -ArgumentList '/VERYSILENT', '/NORESTART', '/SUPPRESSMSGBOXES'
+      $p.WaitForExit()
+      for ($i = 0; $i -lt 60 -and -not (Test-Path $Ol); $i++) { Start-Sleep 2 }
       if (-not (Test-Path $Ol)) { throw 'Ollama не поставилась' }
     }
     $up = $false
