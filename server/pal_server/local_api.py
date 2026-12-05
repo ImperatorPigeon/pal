@@ -32,6 +32,7 @@ from .store import Store, now_ms
 from .worker import Worker, probe_duration
 
 WEB_DIR = Path(__file__).resolve().parent / "web"
+MIN_SEC = 5  # записи короче не сохраняются (выключатель skip_short)
 
 # те же шаблоны, что по умолчанию на телефоне (src/data/settings.ts)
 TEMPLATE_SUMMARY = (
@@ -160,6 +161,7 @@ def register_local(app: FastAPI, store: Store, worker: Worker, cfg: Config, stat
             "improvePhone": cfg.improve_phone,
             "autostart": _autostart(),
             "autoUpdate": cfg.auto_update,
+            "skipShort": cfg.skip_short,
             "code": this_code(cfg, urls),
             "peers": peers.list() if peers else [],
         }
@@ -175,6 +177,8 @@ def register_local(app: FastAPI, store: Store, worker: Worker, cfg: Config, stat
             cfg.improve_phone = bool(body["improvePhone"])
         if "autoUpdate" in body:
             cfg.auto_update = bool(body["autoUpdate"])
+        if "skipShort" in body:
+            cfg.skip_short = bool(body["skipShort"])
         if "deviceName" in body and str(body["deviceName"]).strip():
             cfg.device_name = str(body["deviceName"]).strip()[:40]
         save_config(cfg)
@@ -286,11 +290,15 @@ def register_local(app: FastAPI, store: Store, worker: Worker, cfg: Config, stat
         dest = AUDIO_DIR / f"{rid}{ext}"
         with dest.open("wb") as f:
             shutil.copyfileobj(audio.file, f)
+        dur = float(m.get("durationSec") or probe_duration(dest))
+        if cfg.skip_short and dur < MIN_SEC:
+            dest.unlink(missing_ok=True)  # случайное нажатие — не сохраняем
+            return {"skipped": True}
         t = now_ms()
         fields = {
             "createdAt": int(m.get("createdAt") or t),
             "sourceDevice": "laptop",
-            "durationSec": float(m.get("durationSec") or probe_duration(dest)),
+            "durationSec": dur,
             "moments": [float(x) for x in m.get("moments") or []],
             "status": "queued_laptop",
             "processedBy": {"device": cfg.device_id},  # записано здесь — здесь и обрабатываем

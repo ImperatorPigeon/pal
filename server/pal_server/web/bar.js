@@ -77,7 +77,7 @@ async function finish(save) {
   try {
     const res = await api().stop(save, { createdAt: st.startedAt, durationSec, moments: st.moments });
     if (res && res.error) throw new Error(res.error);
-    st.msg = save ? 'сохранено' : 'выброшено';
+    st.msg = res && res.skipped ? 'короче 5 с' : save ? 'сохранено' : 'выброшено';
     paint();
     close(450);
   } catch (err) {

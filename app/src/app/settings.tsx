@@ -120,6 +120,10 @@ export default function SettingsScreen() {
           <Pill title="открыть" variant="light" onPress={() => router.push('/dictionary')} />
         </Row>
 
+        <Row label="Не сохранять записи короче 5 с" hint="случайные нажатия не попадут в список">
+          <Switch value={settings.skipShort} onValueChange={(v) => setSetting('skipShort', v)} />
+        </Row>
+
         <Row label="Уведомление «текст готов»" hint="если приложение свёрнуто">
           <Switch
             value={settings.notifyTextReady}

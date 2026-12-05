@@ -13,6 +13,7 @@ export const DEFAULT_SETTINGS = {
   syncCursor: 0, // старое, для переезда в pcs
   dictionaryInPrompt: true,
   notifyTextReady: false, // уведомление «текст готов», когда приложение свёрнуто
+  skipShort: true, // запись короче 5 секунд не сохраняется (случайное нажатие)
   templateSummary:
     'вот расшифровка моей голосовой заметки. исправь неправильно распознанные названия (словарик: {словарик}), выдели суть, задачи и даты.',
   templateReflection:

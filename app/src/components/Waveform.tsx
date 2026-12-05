@@ -22,9 +22,9 @@ export function Waveform({ levels, dim, color = colors.onDark }: Props) {
   return (
     <View style={[s.row, dim && s.dim]}>
       {DESIGN.map((h, i) => {
-        // живая волна: минимум — точка, максимум — высота полоски из макета × 1.25
+        // живая волна: минимум — точка, максимум — высота полоски из макета (эффект ослаблен)
         const v = levels ? Math.max(0, Math.min(1, levels[i] ?? 0)) : 1;
-        const height = levels ? Math.min(MAX, BAR_W + v * Math.max(h * 1.25, 20)) : h;
+        const height = levels ? Math.min(MAX, BAR_W + v * 0.85 * Math.max(h, 16)) : h;
         return <View key={i} style={[s.bar, { height, backgroundColor: color }]} />;
       })}
     </View>

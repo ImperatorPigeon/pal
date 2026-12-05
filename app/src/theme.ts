@@ -36,8 +36,8 @@ export const layout = {
   screenPadX: 24,
   cardPadX: 16,
   headerButton: 38, // высота круглых кнопок в шапке
-  micButton: 64,
-  recButton: 58,
+  micButton: 78,
+  recButton: 78,
   navBand: 152, // нижняя размытая полоса с микрофоном
 };
 

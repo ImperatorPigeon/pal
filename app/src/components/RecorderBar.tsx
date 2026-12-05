@@ -196,7 +196,8 @@ const s = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 7,
+    gap: 9,
   },
-  pauseBar: { width: 6, height: 24, borderRadius: 3, backgroundColor: colors.onDark },
+  // иконки кнопок — 30 px в высоту (макет: кнопки 78×78)
+  pauseBar: { width: 7.5, height: 30, borderRadius: 3.75, backgroundColor: colors.onDark },
 });

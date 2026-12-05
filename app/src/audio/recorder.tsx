@@ -13,6 +13,7 @@ import { ExpoSpeechRecognitionModule } from 'expo-speech-recognition';
 import { activateKeepAwakeAsync, deactivateKeepAwake } from 'expo-keep-awake';
 import { File } from 'expo-file-system';
 import { createRecording } from '../data/recordings';
+import { getSettings } from '../data/settings';
 import { persistRecording } from './files';
 import { processQueue } from './transcribe';
 
@@ -44,7 +45,8 @@ export function useRecorder(): RecorderApi {
   return v;
 }
 
-const OPTIONS = { ...RecordingPresets.HIGH_QUALITY, isMeteringEnabled: true };
+const MIN_SEC = 5; // короче — не сохраняем (настройка skipShort)
+const OPTIONS ={ ...RecordingPresets.HIGH_QUALITY, isMeteringEnabled: true };
 
 function dbToLevel(db: number | undefined): number {
   if (db === undefined || !Number.isFinite(db)) return 0;
@@ -67,10 +69,16 @@ export function RecorderProvider({ children }: { children: ReactNode }) {
   const elapsedMs = phase === 'idle' ? 0 : state.durationMillis;
   elapsedRef.current = state.durationMillis;
 
-  // живая волна
+  // живая волна — спокойная: громкость сглажена, новая полоска раз в два замера (~180 мс)
+  const smooth = useRef({ v: 0, n: 0 });
   useEffect(() => {
     if (phase !== 'recording') return;
-    setLevels((prev) => [...prev.slice(1), dbToLevel(state.metering)]);
+    const sm = smooth.current;
+    sm.v = sm.v * 0.65 + dbToLevel(state.metering) * 0.35;
+    sm.n += 1;
+    if (sm.n % 2) return;
+    const v = sm.v;
+    setLevels((prev) => [...prev.slice(1), v]);
   }, [state.metering, state.durationMillis, phase]);
 
   const start = useCallback(async () => {
@@ -131,6 +139,16 @@ export function RecorderProvider({ children }: { children: ReactNode }) {
       await setAudioModeAsync({ allowsRecording: false, playsInSilentMode: true, allowsBackgroundRecording: false });
       const uri = recorder.uri;
       if (!uri) throw new Error('нет файла записи');
+      if (durationSec < MIN_SEC && (await getSettings()).skipShort) {
+        // слишком короткая — случайное нажатие: не сохраняем
+        try {
+          new File(uri).delete();
+        } catch {
+          // временный файл — iOS всё равно уберёт
+        }
+        void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning);
+        return;
+      }
       const tmpId = randomUUID();
       const audioFile = persistRecording(uri, tmpId);
       const rec = await createRecording({

@@ -193,7 +193,7 @@ const s = StyleSheet.create({
     justifyContent: 'center',
   },
   screenHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: spacing.md },
-  status: { flexDirection: 'row', alignItems: 'flex-end', gap: spacing.xxs },
+  status: { flexDirection: 'row', alignItems: 'center', gap: spacing.xxs }, // искра — вровень с текстом
   selectOff: { width: 18, height: 18, borderRadius: 9, borderWidth: 1, borderColor: colors.onDark },
   pill: {
     paddingHorizontal: 14,

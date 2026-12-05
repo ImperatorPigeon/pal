@@ -26,10 +26,33 @@ button { font: inherit; color: inherit; border: 0; background: none; padding: 0;
 .b1 { left: 0; top: 1.5px; width: 232px; height: 111px; background: var(--accent); animation-name: d1; animation-duration: 4.2s; }
 .b2 { left: 192.6px; top: 0; width: 232px; height: 111px; background: var(--accent); animation-name: d2; animation-duration: 5.3s; }
 .b3 { left: 28.9px; top: 54.7px; width: 368px; height: 111px; background: #fff; animation-name: d3; animation-duration: 6.4s; }
-@keyframes d1 { from { transform: translate(-10px, 4px) scale(calc(1 + var(--lvl) * 0.15)); } to { transform: translate(18px, -6px) scale(calc(1.08 + var(--lvl) * 0.15)); } }
-@keyframes d2 { from { transform: translate(10px, -4px) scale(calc(1.05 + var(--lvl) * 0.15)); } to { transform: translate(-20px, 6px) scale(calc(0.95 + var(--lvl) * 0.15)); } }
-@keyframes d3 { from { transform: translate(0, 6px) scale(calc(1 + var(--lvl) * 0.12)); opacity: 0.5; } to { transform: translate(-14px, -8px) scale(calc(1.06 + var(--lvl) * 0.12)); opacity: 0.65; } }
-.bar.paused .blob { animation-play-state: paused; }
+/* градиент «течёт»: розовые шары меняются местами через весь бар, белый гуляет под ними */
+@keyframes d1 {
+  0%   { transform: translate(-30px, 6px) scale(calc(1 + var(--lvl) * 0.15)); }
+  50%  { transform: translate(90px, -10px) scale(calc(1.12 + var(--lvl) * 0.15)); }
+  100% { transform: translate(170px, 4px) scale(calc(0.95 + var(--lvl) * 0.15)); }
+}
+@keyframes d2 {
+  0%   { transform: translate(30px, -6px) scale(calc(1.05 + var(--lvl) * 0.15)); }
+  50%  { transform: translate(-80px, 10px) scale(calc(0.92 + var(--lvl) * 0.15)); }
+  100% { transform: translate(-170px, -4px) scale(calc(1.1 + var(--lvl) * 0.15)); }
+}
+@keyframes d3 {
+  0%   { transform: translate(-40px, 10px) scale(calc(1 + var(--lvl) * 0.12)); opacity: 0.45; }
+  50%  { transform: translate(30px, -12px) scale(calc(1.1 + var(--lvl) * 0.12)); opacity: 0.7; }
+  100% { transform: translate(50px, 6px) scale(calc(0.95 + var(--lvl) * 0.12)); opacity: 0.5; }
+}
+.b1 { animation-duration: 5.2s; }
+.b2 { animation-duration: 6.1s; }
+.b3 { animation-duration: 7.4s; }
+/* лёгкий блик, проходящий по бару */
+.blobs::after {
+  content: ""; position: absolute; inset: 0;
+  background: linear-gradient(100deg, transparent 30%, rgba(255,255,255,0.10) 50%, transparent 70%);
+  background-size: 250% 100%; animation: sweep 4.5s ease-in-out infinite;
+}
+@keyframes sweep { from { background-position: 120% 0; } to { background-position: -120% 0; } }
+.bar.paused .blob, .bar.paused .blobs::after { animation-play-state: paused; }
 
 /* тянуть бар можно за любое пустое место */
 .drag { position: absolute; inset: 0; }

@@ -260,6 +260,8 @@ async function renderSettings() {
       <div class="row"><div>Не засыпать на зарядке<div class="hint">${esc(s.powerState || 'на батарее — засыпает как обычно')}</div></div>
         ${tgl('stayAwake', s.stayAwake)}</div>
       <div class="row"><div>Запускать с Windows</div>${tgl('autostart', s.autostart)}</div>
+      <div class="row"><div>Не сохранять записи короче 5 с<div class="hint">случайные нажатия не попадут в список</div></div>
+        ${tgl('skipShort', s.skipShort)}</div>
     </div>
     <div class="sec">Обновления</div>
     <div class="block">
@@ -685,6 +687,7 @@ async function finishRecording(save) {
   try {
     const rec = await recorder.backend.stop(save, { createdAt: recorder.startedAt, durationSec, moments: recorder.moments });
     if (rec && rec.error) throw new Error(rec.error);
+    if (rec && rec.skipped) toast('короче 5 секунд — не сохранено');
     if (save && rec && rec.id) {
       await refresh();
       go('detail', rec.id);
