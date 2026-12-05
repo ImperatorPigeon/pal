@@ -138,12 +138,22 @@ try {
   Start-Sleep 3
   Invoke-RestMethod -Method Put 'http://127.0.0.1:8787/local/api/settings' -ContentType 'application/json' `
     -Body '{"autostart": true}' | Out-Null
-  try {
-    $p = Invoke-RestMethod -Method Post 'http://127.0.0.1:8787/local/api/peers' -ContentType 'application/json; charset=utf-8' `
-      -Body ([Text.Encoding]::UTF8.GetBytes((@{ code = $Peer } | ConvertTo-Json)))
-    Write-Host "связан с ПК «$($p.name)» — записи синхронизируются сами" -ForegroundColor Green
-  } catch {
-    Write-Host 'с тем ПК пока не связался — в окне pal → настройки → «Другие ПК» вставь его код' -ForegroundColor Yellow
+  $linked = $false
+  $why = ''
+  for ($i = 0; $i -lt 5 -and -not $linked; $i++) {
+    try {
+      $p = Invoke-RestMethod -Method Post 'http://127.0.0.1:8787/local/api/peers' -ContentType 'application/json; charset=utf-8' `
+        -Body ([Text.Encoding]::UTF8.GetBytes((@{ code = $Peer } | ConvertTo-Json))) -TimeoutSec 60
+      Write-Host "связан с ПК «$($p.name)» — записи синхронизируются сами" -ForegroundColor Green
+      $linked = $true
+    } catch {
+      $why = "$($_.ErrorDetails.Message) $($_.Exception.Message)"
+      Start-Sleep 4
+    }
+  }
+  if (-not $linked) {
+    Write-Host "с тем ПК не связался: $why" -ForegroundColor Yellow
+    Write-Host 'Можно связать вручную: окно pal → настройки → «Другие ПК» → вставь код того ПК.' -ForegroundColor Yellow
   }
   Start-Process $W -ArgumentList "`"$Srv\run.py`"", '--window' -WorkingDirectory $Srv
 

@@ -47,7 +47,7 @@ function toast(msg) {
   t.textContent = msg;
   t.classList.remove('hidden');
   clearTimeout(toast.timer);
-  toast.timer = setTimeout(() => t.classList.add('hidden'), 1800);
+  toast.timer = setTimeout(() => t.classList.add('hidden'), msg.startsWith('ошибка') ? 6000 : 1800);
 }
 
 async function copyText(text, msg = 'скопировано') {

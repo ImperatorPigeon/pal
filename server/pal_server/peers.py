@@ -74,6 +74,8 @@ class PeerSync:
             if not url:
                 raise ValueError("тот ПК сейчас не отвечает — проверь, что pal на нём запущен и вы в одной сети или в Tailscale")
             peer["id"] = (health.get("pc") or {}).get("id") or peer["id"]
+            if peer["id"] == self.cfg.device_id:
+                raise ValueError("это код этого же ПК — его надо вставить на другом")
             try:
                 httpx.post(f"{url}/peers/hello", headers=self._auth(peer), timeout=10,
                            json={"code": this_code(self.cfg, self.urls())})
