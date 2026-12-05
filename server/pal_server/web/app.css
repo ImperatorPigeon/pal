@@ -150,7 +150,37 @@ textarea.editable { min-height: 160px; }
 .rec { position: fixed; inset: 0; z-index: 10; backdrop-filter: blur(7.5px); background: rgba(0, 0, 0, 0.1); overflow: hidden; }
 .rec-content { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; padding: 0 24px 24px; }
 .wave { width: 331px; max-width: 100%; height: 70px; display: flex; align-items: center; justify-content: space-between; cursor: pointer; }
-.wave i { width: 5px; border-radius: 2.5px; background: #fff; transition: height 0.09s linear; }
+.wave i { width: 5px; border-radius: 2.5px; background: #fff; transition: height 0.16s ease-out; }
+
+/* Свечение по краю окна — скруглённая рамка, как на телефоне: широкое мягкое + тонкий яркий кант.
+   Мягкое дышит (толще/тоньше), кант переливается в своём ритме, от голоса (--lvl) всё ярче. */
+.edge { position: absolute; inset: 0; pointer-events: none; border-radius: 12px; will-change: transform, opacity; }
+.edge.soft {
+  box-shadow: inset 0 0 80px 22px rgba(242, 121, 206, 0.7);
+  animation: edge-breath 2.6s ease-in-out infinite alternate;
+  opacity: calc(0.55 + var(--lvl) * 0.45);
+}
+.edge.rim {
+  box-shadow: inset 0 0 12px 3px rgba(255, 196, 238, 0.85);
+  animation: edge-shimmer 1.9s ease-in-out infinite alternate;
+}
+@keyframes edge-breath {
+  from { transform: scale(1.03, 1.02); opacity: calc(0.5 + var(--lvl) * 0.5); }
+  to   { transform: scale(1, 1); opacity: 1; }
+}
+@keyframes edge-shimmer { from { opacity: calc(0.35 + var(--lvl) * 0.4); } to { opacity: 0.9; } }
+.rec.paused .edge { animation-play-state: paused; }
+
+/* Диалог «точно?» в стиле pal вместо системного окна браузера */
+.modal { position: fixed; inset: 0; z-index: 30; display: flex; align-items: center; justify-content: center;
+  background: rgba(0, 0, 0, 0.45); backdrop-filter: blur(6px); animation: fade 0.15s ease-out; }
+.modal .box { width: min(320px, calc(100% - 48px)); padding: 20px; border-radius: 24px; background: rgba(40, 32, 38, 0.92);
+  box-shadow: inset 1px 1px 0 rgba(255, 255, 255, 0.18), 0 12px 40px rgba(0, 0, 0, 0.45); animation: pop 0.18s ease-out; }
+.modal .title { font-size: 16px; font-weight: 500; margin-bottom: 6px; }
+.modal .text { font-size: 13px; font-weight: 300; color: var(--muted); line-height: 1.4; }
+.modal .actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 18px; }
+@keyframes fade { from { opacity: 0; } }
+@keyframes pop { from { opacity: 0; transform: scale(0.96) translateY(6px); } }
 .wave.flash i { background: var(--accent); }
 .timer { display: flex; align-items: center; gap: 4px; font-size: 12px; margin: 20px 0 32px; }
 .timer img.blink { animation: blink 1.2s steps(1) infinite; }

@@ -464,10 +464,12 @@ document.addEventListener('click', async (e) => {
         toast(`подключён: ${p.name}`);
         return void renderSettings();
       }
-      case 'peer-del':
-        if (!confirm('Убрать этот ПК? Записи на обоих останутся, просто перестанут синхронизироваться.')) return;
-        await api(`/peers/${e.target.closest('[data-act]').dataset.id}`, { method: 'DELETE' });
+      case 'peer-del': {
+        const id = e.target.closest('[data-act]').dataset.id;
+        if (!(await ask('Убрать этот ПК?', 'Записи на обоих останутся, просто перестанут синхронизироваться.', 'убрать'))) return;
+        await api(`/peers/${id}`, { method: 'DELETE' });
         return void renderSettings();
+      }
       case 'play':
         if (!player) return;
         if (player.audio.paused) await player.audio.play(); else player.audio.pause();
@@ -500,7 +502,7 @@ document.addEventListener('click', async (e) => {
         toast('распознаю на ПК');
         return refresh();
       case 'delete':
-        if (!confirm('Удалить запись? Аудио и текст удалятся и с телефона.')) return;
+        if (!(await ask('Удалить запись?', 'Аудио и текст удалятся и с телефона.', 'удалить'))) return;
         await api(`/recordings/${r.id}`, { method: 'PATCH', body: JSON.stringify({ deleted: true }) });
         if (player) { player.audio.pause(); player = null; }
         await refresh();
@@ -598,6 +600,33 @@ function elapsed() {
   return recorder.elapsedBefore;
 }
 
+/** «Точно?» в стиле pal (вместо системного confirm). Enter — да, Esc или клик мимо — нет. */
+function ask(title, text, okLabel = 'да') {
+  return new Promise((resolve) => {
+    const m = document.createElement('div');
+    m.className = 'modal';
+    m.innerHTML = `<div class="box"><div class="title">${esc(title)}</div><div class="text">${esc(text)}</div>
+      <div class="actions"><button class="btn" data-a="no">отмена</button><button class="btn main danger" data-a="yes">${esc(okLabel)}</button></div></div>`;
+    const done = (v) => {
+      document.removeEventListener('keydown', onKey, true);
+      m.remove();
+      resolve(v);
+    };
+    const onKey = (e) => {
+      e.stopPropagation(); // пока диалог открыт, клавиши записи (пробел, Enter) не работают
+      if (e.key === 'Escape') { e.preventDefault(); done(false); }
+      else if (e.key === 'Enter') { e.preventDefault(); done(true); }
+    };
+    m.addEventListener('click', (e) => {
+      if (e.target === m) return done(false);
+      const a = e.target.closest('[data-a]');
+      if (a) done(a.dataset.a === 'yes');
+    });
+    document.addEventListener('keydown', onKey, true);
+    document.body.appendChild(m);
+  });
+}
+
 function paintRec() {
   const rec = $('#rec');
   rec.classList.toggle('hidden', recorder.phase === 'idle');
@@ -617,7 +646,7 @@ function paintWave() {
   const bars = wave.children;
   for (let i = 0; i < bars.length; i++) {
     const v = recorder.levels[i] || 0;
-    bars[i].style.height = `${Math.min(70, 5 + v * Math.max(DESIGN[i] * 1.25, 20))}px`;
+    bars[i].style.height = `${Math.min(70, 5 + v * 1.15 * Math.max(DESIGN[i], 18))}px`;
   }
   const lvl = recorder.levels.slice(-4).reduce((a, b) => a + b, 0) / 4;
   $('.blobs').style.setProperty('--lvl', recorder.phase === 'recording' ? lvl.toFixed(3) : '0');
@@ -628,7 +657,9 @@ async function loop() {
   if (recorder.phase === 'recording') {
     try {
       const l = await recorder.backend.level();
-      recorder.levels = [...recorder.levels.slice(1), Number(l) || 0];
+      // сглаживание — волна спокойнее (как на телефоне)
+      recorder.smooth = (recorder.smooth || 0) * 0.4 + (Number(l) || 0) * 0.6;
+      recorder.levels = [...recorder.levels.slice(1), recorder.smooth];
     } catch { /* ignore */ }
   }
   paintWave();
@@ -652,6 +683,7 @@ async function startRecording() {
   recorder.elapsedBefore = 0;
   recorder.moments = [];
   recorder.levels = Array(33).fill(0);
+  recorder.smooth = 0;
   tick = setInterval(loop, 90);
   paintRec();
 }
@@ -682,7 +714,8 @@ function markMoment() {
 
 async function finishRecording(save) {
   if (recorder.phase !== 'recording' && recorder.phase !== 'paused') return;
-  if (!save && !confirm('Выбросить запись? Она не сохранится.')) return;
+  if (!save && !(await ask('Выбросить запись?', 'Она не сохранится.', 'выбросить'))) return;
+  if (recorder.phase !== 'recording' && recorder.phase !== 'paused') return;
   const durationSec = elapsed() / 1000;
   recorder.phase = 'saving';
   paintRec();

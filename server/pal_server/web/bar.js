@@ -94,7 +94,7 @@ window.palToggle = () => finish(true); // горячая клавиша нажа
 
 $('#pause').onclick = togglePause;
 $('#resume').onclick = togglePause;
-$('#save').onclick = () => finish(true);
+$('#discard').onclick = () => finish(false); // сохранить — горячей клавишей ещё раз или Enter
 wave.onclick = markMoment;
 
 // если по бару кликнули, он получает клавиатуру: пробел — пауза, Enter — сохранить, M — момент, Esc — выбросить
