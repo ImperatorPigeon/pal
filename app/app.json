@@ -12,6 +12,7 @@
       "supportsTablet": false,
       "infoPlist": {
         "ITSAppUsesNonExemptEncryption": false,
+        "NSAppTransportSecurity": { "NSAllowsArbitraryLoads": true, "NSAllowsLocalNetworking": true },
         "NSLocalNetworkUsageDescription": "pal подключается к ноуту и к Metro в локальной сети."
       }
     },
