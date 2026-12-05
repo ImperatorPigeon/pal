@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import platform
 import secrets
 import sys
 from dataclasses import asdict, dataclass, field
@@ -19,6 +20,20 @@ for d in (DATA_DIR, AUDIO_DIR, INBOX_DIR):
     d.mkdir(parents=True, exist_ok=True)
 
 
+def _has_battery() -> bool:
+    try:
+        import psutil
+
+        return psutil.sensors_battery() is not None
+    except Exception:  # noqa: BLE001
+        return False
+
+
+def _default_name() -> str:
+    """«Ноут», если есть батарея, иначе «Комп» (переименовать — окно pal → настройки)."""
+    return "Ноут" if _has_battery() else ("Комп" if platform.system() == "Windows" else platform.node() or "ПК")
+
+
 @dataclass
 class Config:
     port: int = 8787
@@ -30,6 +45,18 @@ class Config:
     hotkey: str = "ctrl+shift+space"
     # локальный ИИ (Ollama) для заголовка, саммари и цитат; пусто — выключен
     llm_model: str = "qwen3:8b"
+    # это устройство (для нескольких ПК: кто какую запись обрабатывает)
+    device_id: str = field(default_factory=lambda: secrets.token_hex(8))
+    device_name: str = field(default_factory=lambda: _default_name())
+    # --- выключатели (окно pal → настройки) ---
+    lan_access: bool = True  # телефон может подключаться напрямую: домашний Wi-Fi и раздача с телефона
+    # ноут: на зарядке не засыпать (и с закрытой крышкой), на батарее — как обычно.
+    # Комп (без батареи) по умолчанию засыпает как обычно — иначе он не спал бы никогда.
+    stay_awake_on_power: bool = field(default_factory=_has_battery)
+    improve_phone: bool = True  # записи, распознанные телефоном, распознать заново на ПК (GigaAM точнее)
+    lid_ac_prev: int | None = None  # что делала крышка на зарядке до pal — вернём, если выключить
+    # другие ПК с pal: [{id, name, urls: [...], token}] — синхронизируются между собой
+    peers: list = field(default_factory=list)
 
 
 def load_config() -> Config:

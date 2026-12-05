@@ -90,7 +90,7 @@ def _clean_title(t: str) -> str:
     return t[:1].upper() + t[1:] if t else t
 
 
-def process(store, rid: str, model: str, words: list[str]) -> bool:
+def process(store, rid: str, model: str, words: list[str], device: str) -> bool:
     """Обработать одну запись. True — записали результат."""
     rec = store.get(rid)
     if not rec or rec.get("deleted"):
@@ -136,13 +136,16 @@ def process(store, rid: str, model: str, words: list[str]) -> bool:
     if "quotes" not in manual:
         patch["quotes"] = quotes
     pb = rec.get("processedBy") or {}
-    patch["processedBy"] = {**pb, "extras": "laptop_llm", "llmText": text_hash(text)}
+    patch["processedBy"] = {**pb, "extras": "laptop_llm", "llmText": text_hash(text), "device": device}
     store.update_auto(rid, **patch)
     log.info("ИИ: %s за %.1f с → %s", rid[:8], took, title)
     return True
 
 
-def needs_llm(rec: dict) -> bool:
+def needs_llm(rec: dict, me: str) -> bool:
+    # запись, которую взял другой ПК, обрабатывает он (результат придёт синхронизацией)
+    if (rec.get("processedBy") or {}).get("device") not in (None, me):
+        return False
     if rec.get("deleted") or rec.get("status") in ("queued_laptop", "processing_laptop", "transcribing", "recorded"):
         return False
     text = text_of(rec)
@@ -155,9 +158,10 @@ def needs_llm(rec: dict) -> bool:
 class LlmWorker:
     """Фоновый поток: по очереди прогоняет через ИИ все записи, которым он нужен (новые сверху)."""
 
-    def __init__(self, store, model: str):
+    def __init__(self, store, cfg):
         self.store = store
-        self.model = model
+        self.cfg = cfg
+        self.model = cfg.llm_model
         self.current: str | None = None
         self.state = "ждёт"  # для окна pal: «ждёт», «нет Ollama», «нет модели», «работает»
         self._wake = threading.Event()
@@ -182,7 +186,8 @@ class LlmWorker:
                 self._wake.clear()
 
     def _step(self) -> bool:
-        todo = [r for r in self.store.all_active() if needs_llm(r) and self._failed.get(r["id"], 0) < 3]
+        me = self.cfg.device_id
+        todo = [r for r in self.store.all_active() if needs_llm(r, me) and self._failed.get(r["id"], 0) < 3]
         if not todo:
             self.state = "ждёт"
             return False
@@ -193,7 +198,7 @@ class LlmWorker:
         self.current = rec["id"]
         self.state = "работает"
         try:
-            process(self.store, rec["id"], self.model, self.store.active_words())
+            process(self.store, rec["id"], self.model, self.store.active_words(), me)
             self._failed.pop(rec["id"], None)
         except (OSError, ValueError, KeyError, urllib.error.URLError) as e:
             self._failed[rec["id"]] = self._failed.get(rec["id"], 0) + 1

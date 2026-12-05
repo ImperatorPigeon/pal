@@ -1,11 +1,16 @@
 import { emitDataChange, getDb } from './db';
 
+/** ПК с pal. urls — все известные адреса (домашняя сеть, раздача, Tailscale), cursor — время этого ПК,
+ * до которого мы уже забрали изменения. */
+export type Pc = { id: string; name: string; urls: string[]; token: string; cursor: number };
+
 export const DEFAULT_SETTINGS = {
   onDeviceOnly: true,
-  laptopUrl: '', // http://100.x.x.x:8787 из QR
+  pcs: [] as Pc[],
+  laptopUrl: '', // старое: один ПК (переезжает в pcs при первом синке)
   laptopToken: '',
-  wifiOnly: false, // отправлять аудио только по Wi-Fi
-  syncCursor: 0, // время ноута, до которого мы уже забрали изменения
+  wifiOnly: false, // аудио через Tailscale — только по Wi-Fi (напрямую по домашней сети и раздаче — всегда)
+  syncCursor: 0, // старое, для переезда в pcs
   dictionaryInPrompt: true,
   notifyTextReady: false, // уведомление «текст готов», когда приложение свёрнуто
   templateSummary:

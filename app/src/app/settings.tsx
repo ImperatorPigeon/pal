@@ -1,6 +1,6 @@
 // Настройки: распознавание, шаблоны Claude, словарик, хранение, ноут (фаза 3), диагностика.
 import { useEffect, useState } from 'react';
-import { ScrollView, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
+import { Alert, ScrollView, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
 import { router } from 'expo-router';
 import { ExpoSpeechRecognitionModule } from 'expo-speech-recognition';
 import { audioDirSizeBytes } from '../audio/files';
@@ -11,7 +11,7 @@ import { BackButton, Pill, SectionTitle, Sheet } from '../components/ui';
 import { useLiveQuery } from '../data/hooks';
 import { DEFAULT_SETTINGS, getSettings, setSetting, type Settings } from '../data/settings';
 import { clock } from '../lib/format';
-import { syncNow, unpairLaptop, useLaptop, type LaptopStatus } from '../sync/sync';
+import { removePc, syncNow, useLaptop, type LaptopStatus } from '../sync/sync';
 import { colors, fonts, layout, radius, spacing, type } from '../theme';
 
 /** Раздел настроек — карточка со стеклом, как карточки записей. */
@@ -71,7 +71,7 @@ export default function SettingsScreen() {
     (laptop.status === 'online'
       ? `очередь: ${laptop.queue}${laptop.lastSync ? ` · синк в ${clock(laptop.lastSync)}` : ''}`
       : laptop.status === 'offline'
-        ? 'записи копятся и уйдут, когда ПК появится; распознаёт телефон'
+        ? 'записи копятся и уйдут, когда ПК появится (дома, через раздачу или Tailscale); распознаёт телефон'
         : undefined);
   const [diag, setDiag] = useState<string[]>([]);
   const [sizeMb, setSizeMb] = useState<number | null>(null);
@@ -137,26 +137,43 @@ export default function SettingsScreen() {
         </Group>
 
         <Group title="ПК">
-        <Row label="Статус" hint={laptop.status === 'online' && !laptop.error ? `новые записи распознаёт ПК · ${laptopHint}` : laptopHint}>
+        <Row
+          label="Статус"
+          hint={laptop.status === 'online' && !laptop.error ? `новые записи распознаёт ${laptop.main} · ${laptopHint}` : laptopHint}
+        >
           <Text style={type.body}>{LAPTOP_STATUS[laptop.status]}</Text>
         </Row>
-        {laptop.status === 'unpaired' ? (
-          <Row label="Подключить" hint="значок pal у часов на ПК → «QR для телефона»">
-            <Pill title="сканировать QR" onPress={() => router.push('/pair')} />
+        {laptop.pcs.map((pc) => (
+          <Row
+            key={pc.id}
+            label={pc.name}
+            hint={pc.online ? `на связи · ${pc.via}${pc.queue ? ` · очередь ${pc.queue}` : ''}` : 'не на связи'}
+          >
+            <Pill
+              title="убрать"
+              variant="danger"
+              onPress={() =>
+                Alert.alert(`Убрать «${pc.name}»?`, 'Записи останутся и тут, и на ПК — просто перестанут синхронизироваться.', [
+                  { text: 'отмена', style: 'cancel' },
+                  { text: 'убрать', style: 'destructive', onPress: () => void removePc(pc.id) },
+                ])
+              }
+            />
           </Row>
-        ) : (
+        ))}
+        <Row label={laptop.pcs.length ? 'Добавить ПК' : 'Подключить'} hint="окно pal на ПК → настройки → «QR для телефона»">
+          <Pill title="сканировать QR" onPress={() => router.push('/pair')} />
+        </Row>
+        {laptop.status !== 'unpaired' ? (
           <>
             <Row label="Синхронизировать сейчас">
               <Pill title="синк" variant="light" onPress={() => void syncNow()} />
             </Row>
-            <Row label="Аудио только по Wi-Fi" hint="текст и правки уходят всегда">
+            <Row label="Аудио через Tailscale только по Wi-Fi" hint="дома и через раздачу с телефона — всегда; текст и правки — всегда">
               <Switch value={settings.wifiOnly} onValueChange={(v) => setSetting('wifiOnly', v)} />
             </Row>
-            <Row label="Отвязать ПК">
-              <Pill title="отвязать" variant="danger" onPress={() => void unpairLaptop()} />
-            </Row>
           </>
-        )}
+        ) : null}
         </Group>
 
         <Group title="Хранение">

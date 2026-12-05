@@ -29,7 +29,7 @@ export default function PairScreen() {
       <View style={s.pad}>
         <View style={s.header}>
           <BackButton onPress={() => router.back()} />
-          <Text style={type.headerDate}>Ноут</Text>
+          <Text style={type.headerDate}>ПК</Text>
           <View style={{ width: layout.headerButton }} />
         </View>
         {perm?.granted ? (

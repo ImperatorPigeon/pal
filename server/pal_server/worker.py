@@ -50,7 +50,7 @@ class Worker:
         self.device = "cpu"
         self._model = None
         self._wake = threading.Event()
-        self.llm = LlmWorker(store, cfg.llm_model)
+        self.llm = LlmWorker(store, cfg)
         ensure_ffmpeg()
 
     # --- публичное ---
@@ -73,7 +73,11 @@ class Worker:
         self._wake.set()
 
     def queue_length(self) -> int:
-        return len(self.store.by_status("queued_laptop", "processing_laptop"))
+        me = self.cfg.device_id
+        return len([r for r in self.store.by_status("queued_laptop", "processing_laptop") if self.store.owner(r) in (None, me)])
+
+    def busy(self) -> bool:
+        return self.current is not None or self.llm.current is not None
 
     # --- модель ---
     def _get_model(self):
@@ -105,15 +109,26 @@ class Worker:
     # --- циклы ---
     def _loop(self) -> None:
         # то, что зависло при прошлом выключении, — обратно в очередь
+        me = self.cfg.device_id
         for r in self.store.by_status("processing_laptop"):
-            self.store.update_auto(r["id"], status="queued_laptop")
+            if self.store.owner(r) in (None, me):
+                self.store.update_auto(r["id"], status="queued_laptop")
         while True:
-            items = self.store.by_status("queued_laptop")
+            # только свои записи и ничьи, и только если аудио уже здесь: запись, которую взял другой ПК,
+            # обрабатывает он; аудио, которое ещё едет (с телефона или другого ПК), ждём
+            items = [
+                r for r in self.store.by_status("queued_laptop")
+                if self.store.owner(r) in (None, me) and self._has_audio(r["id"])
+            ]
             if not items:
                 self._wake.wait(timeout=10)
                 self._wake.clear()
                 continue
             self._process(items[0])
+
+    def _has_audio(self, rid: str) -> bool:
+        name = self.store.audio_file(rid)
+        return bool(name) and (AUDIO_DIR / name).exists()
 
     def _process(self, rec: dict) -> None:
         rid = rec["id"]
@@ -124,12 +139,13 @@ class Worker:
             self.history.appendleft(f"{time.strftime('%H:%M')} ошибка: нет аудио ({rid[:8]})")
             return
         self.current = rid
-        self.store.update_auto(rid, status="processing_laptop", errorMessage=None)
+        pb = {**(rec.get("processedBy") or {}), "device": self.cfg.device_id}  # «эту запись взял я»
+        self.store.update_auto(rid, status="processing_laptop", errorMessage=None, processedBy=pb)
         t = time.perf_counter()
         try:
             text, segs = self._transcribe(path, rec.get("durationSec") or probe_duration(path))
             took = time.perf_counter() - t
-            processed = {**(rec.get("processedBy") or {}), "transcript": "gigaam"}
+            processed = {**pb, "transcript": "gigaam"}
             self.store.update_auto(rid, transcriptRaw=text, segments=segs, status="done", processedBy=processed)
             refresh_extras(self.store, rid)  # заголовок, пункты, цитата — сразу, без ИИ
             self.llm.kick()  # а потом ИИ сделает их лучше
@@ -173,6 +189,7 @@ class Worker:
             "sourceDevice": "laptop",
             "durationSec": probe_duration(dest),
             "status": "queued_laptop",
+            "processedBy": {"device": self.cfg.device_id},
         }
         self.store.upsert({"id": rid, **fields, "fieldTimes": {k: t for k in fields}, "manualFields": []})
         self.store.set_audio_file(rid, dest.name)

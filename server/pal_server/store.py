@@ -196,6 +196,9 @@ class Store:
             merged = merge(local, incoming) if local else {**merge({}, incoming), "id": incoming["id"]}
             for f, d in DEFAULTS.items():
                 merged.setdefault(f, d)
+            if local and all(merged.get(k) == local.get(k) for k in (*FIELDS, "fieldTimes", "manualFields")):
+                # ничего нового — не трогаем server_updated, иначе ПК будут вечно пересылать запись друг другу
+                return local
             self._write(merged)
             return self.get(incoming["id"])  # type: ignore[return-value]
 
@@ -224,6 +227,10 @@ class Store:
                 statuses,
             ).fetchall()
             return [self._row_to_api(r) for r in rows]
+
+    def owner(self, rec: dict) -> str | None:
+        """Какой ПК взял запись в обработку (processedBy.device). Пусто — ещё никто."""
+        return (rec.get("processedBy") or {}).get("device")
 
     def all_active(self) -> list[dict]:
         """Все неудалённые записи, новые сверху (для окна на ноуте)."""

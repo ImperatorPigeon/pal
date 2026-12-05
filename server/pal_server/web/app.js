@@ -228,7 +228,15 @@ async function renderSettings() {
   let st = {};
   let hk = { hotkey: '', error: null };
   let ai = {};
-  try { [st, hk, ai] = await Promise.all([api('/status'), api('/hotkey'), api('/llm')]); } catch { /* сервер перезапускается */ }
+  let s = {};
+  try {
+    [st, hk, ai, s] = await Promise.all([api('/status'), api('/hotkey'), api('/llm'), api('/settings')]);
+  } catch { /* сервер перезапускается */ }
+  state.code = s.code;
+  const tgl = (key, on) => `<button class="tgl${on ? ' on' : ''}" data-act="toggle" data-key="${key}" data-on="${on ? 1 : 0}"></button>`;
+  const peers = (s.peers || []).map((p) => `<div class="row"><div><span class="dot${p.online ? ' on' : ''}"></span>${esc(p.name || 'ПК')}
+      <div class="hint">${p.online ? 'на связи' + (p.lastSync ? ' · синк ' + new Date(p.lastSync).toLocaleTimeString().slice(0, 5) : '') : 'не на связи — синхронизирую, когда появится'}</div></div>
+      <button class="btn danger" data-act="peer-del" data-id="${esc(p.id)}">убрать</button></div>`).join('');
   $('#screen').innerHTML = `<div class="settings">
     <div class="header" style="margin-bottom:8px">
       <button data-act="back">${icon('back-button', 38, 38)}</button>
@@ -239,7 +247,29 @@ async function renderSettings() {
     <div class="block">
       <div class="row"><div>Tailscale<div class="hint">${st.pairingUrl ? esc(st.pairingUrl) : 'не найден — запусти Tailscale'}</div></div>
         <button class="btn" data-act="qr">QR для телефона</button></div>
-      <div class="small">Записи с ПК уходят на телефон, а с телефона — сюда, сами, когда оба в сети. Пока ПК на связи, записи с телефона распознаёт ПК.</div>
+      <div class="row"><div>Напрямую, без Tailscale<div class="hint">${s.lanAccess ? (s.lanUrls || []).length ? esc(s.lanUrls.join(' · ')) : 'сейчас нет домашней сети' : 'выключено — только через Tailscale'}</div></div>
+        ${tgl('lanAccess', s.lanAccess)}</div>
+      <div class="row"><div>Улучшать записи телефона<div class="hint">распознанное на телефоне распознать заново здесь — точнее; текст телефона сохраняется</div></div>
+        ${tgl('improvePhone', s.improvePhone)}</div>
+      <div class="small">Записи с ПК уходят на телефон, а с телефона — сюда, сами, когда оба в сети (домашний Wi-Fi, раздача с телефона или Tailscale). Пока ПК на связи, записи с телефона распознаёт ПК.</div>
+    </div>
+    <div class="sec">Этот ПК</div>
+    <div class="block">
+      <div class="row"><div>Имя<div class="hint">так его видно на телефоне и других ПК</div></div>
+        <input class="inp" id="dev-name" style="max-width:160px;text-align:right" value="${esc(s.deviceName || '')}"></div>
+      <div class="row"><div>Не засыпать на зарядке<div class="hint">${esc(s.powerState || 'на батарее — засыпает как обычно')}</div></div>
+        ${tgl('stayAwake', s.stayAwake)}</div>
+      <div class="row"><div>Запускать с Windows</div>${tgl('autostart', s.autostart)}</div>
+    </div>
+    <div class="sec">Другие ПК</div>
+    <div class="block">
+      ${peers || '<div class="small">Пока нет. Записи, словарик и правки синхронизируются между ПК сами, когда они в одной сети или в Tailscale.</div>'}
+      <div class="row"><div>Код этого ПК<div class="hint">скопируй и вставь на другом ПК</div></div>
+        <button class="btn" data-act="copy-code">скопировать</button></div>
+      <div class="row"><input class="inp" id="peer-code" placeholder="вставь код другого ПК"><button class="btn main" data-act="peer-add">подключить</button></div>
+      <div class="row"><div>Поставить pal на другой ПК<div class="hint">одна команда: всё скачает и само свяжется с этим ПК</div></div>
+        <button class="btn" data-act="setup-cmd">показать команду</button></div>
+      <div id="setup-box" class="small" style="display:none"></div>
     </div>
     <div class="sec">Распознавание на ПК</div>
     <div class="block">
@@ -384,6 +414,40 @@ document.addEventListener('click', async (e) => {
       }
       case 'qr': return void window.open('/local/pair', '_blank');
       case 'hotkey': return captureHotkey();
+      case 'toggle': {
+        const btn = e.target.closest('[data-act]');
+        const on = btn.dataset.on !== '1';
+        btn.classList.toggle('on', on);
+        await api('/settings', { method: 'PUT', body: JSON.stringify({ [btn.dataset.key]: on }) });
+        return void renderSettings();
+      }
+      case 'copy-code': return copyText(state.code || '', 'код скопирован — вставь его на другом ПК');
+      case 'setup-cmd': {
+        const r = await api('/setup', { method: 'POST' });
+        const box = $('#setup-box');
+        box.style.display = 'block';
+        if (r.error) { box.textContent = r.error; return; }
+        state.setupCmd = r.command;
+        box.innerHTML = `На другом ПК: Пуск → «PowerShell» → вставь или набери и нажми Enter:
+          <div class="body14" style="margin:8px 0;padding:10px 12px;border-radius:12px;background:rgba(255,255,255,.06);font-family:Consolas,monospace;color:#fff">${esc(r.command)}</div>
+          Код ${esc(r.code)} работает ${r.minutes} минут. Займёт 10–40 минут (качает ~6–9 ГБ), ничего нажимать не нужно.
+          ${r.other.length ? `<br>Если не находит — тот ПК не в этой сети; через Tailscale: ${r.other.map(esc).join(' · ')}` : ''}
+          <div style="margin-top:8px"><button class="btn" data-act="copy-setup">скопировать команду</button></div>`;
+        return;
+      }
+      case 'copy-setup': return copyText(state.setupCmd || '', 'команда скопирована');
+      case 'peer-add': {
+        const code = $('#peer-code').value.trim();
+        if (!code) return toast('сначала вставь код');
+        toast('подключаю…');
+        const p = await api('/peers', { method: 'POST', body: JSON.stringify({ code }) });
+        toast(`подключён: ${p.name}`);
+        return void renderSettings();
+      }
+      case 'peer-del':
+        if (!confirm('Убрать этот ПК? Записи на обоих останутся, просто перестанут синхронизироваться.')) return;
+        await api(`/peers/${e.target.closest('[data-act]').dataset.id}`, { method: 'DELETE' });
+        return void renderSettings();
       case 'play':
         if (!player) return;
         if (player.audio.paused) await player.audio.play(); else player.audio.pause();
@@ -626,6 +690,14 @@ $('#rec-resume').onclick = resumeRecording;
 $('#rec-save').onclick = () => finishRecording(true);
 $('#rec-discard').onclick = () => finishRecording(false);
 wave.onclick = markMoment;
+
+document.addEventListener('change', async (e) => {
+  if (e.target.id !== 'dev-name' || !e.target.value.trim()) return;
+  try {
+    await api('/settings', { method: 'PUT', body: JSON.stringify({ deviceName: e.target.value.trim() }) });
+    toast('имя сохранено');
+  } catch (err) { toast(`ошибка: ${err.message}`); }
+});
 
 document.addEventListener('keydown', (e) => {
   if (capturingHotkey) return void onHotkeyCapture(e);

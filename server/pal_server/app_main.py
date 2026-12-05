@@ -15,7 +15,7 @@ import uvicorn
 
 from .api import create_app
 from .config import DATA_DIR, INBOX_DIR, LOG_PATH, load_config
-from .net import tailscale_ip
+from .net import lan_ips, tailscale_ip
 from .store import Store
 from .worker import Worker
 
@@ -40,14 +40,21 @@ class Server:
         self.store = Store()
         self.worker = Worker(self.store, self.cfg)
         self.ts_ip: str | None = None
-        self.app = create_app(self.store, self.worker, self.cfg, self.pairing_url)
+        self.lan: dict[str, uvicorn.Server] = {}  # адрес в домашней сети / раздаче → сервер на нём
+        self.app = create_app(self.store, self.worker, self.cfg, self.pairing_url, self.urls)
         self._servers: list[uvicorn.Server] = []
+        self._lan_wake = threading.Event()
 
     def pairing_url(self) -> str | None:
         host = self.cfg.bind_override or self.ts_ip
         return f"http://{host}:{self.cfg.port}" if host else None
 
-    def _serve(self, host: str) -> None:
+    def urls(self) -> list[str]:
+        """Все адреса, по которым сейчас можно достучаться до этого ПК (для телефона и других ПК)."""
+        hosts = list(self.lan) + ([self.ts_ip] if self.ts_ip else [])
+        return [f"http://{h}:{self.cfg.port}" for h in hosts]
+
+    def _serve(self, host: str) -> uvicorn.Server:
         # log_config=None: под pythonw нет консоли (sys.stderr = None), пишем только в наш лог-файл
         config = uvicorn.Config(
             self.app, host=host, port=self.cfg.port, log_level="warning", access_log=False, log_config=None
@@ -56,6 +63,7 @@ class Server:
         self._servers.append(server)
         threading.Thread(target=server.run, name=f"uvicorn-{host}", daemon=True).start()
         log.info("слушаю http://%s:%d", host, self.cfg.port)
+        return server
 
     def start(self) -> None:
         self.worker.start()
@@ -69,6 +77,19 @@ class Server:
         if self.cfg.bind_override and self.cfg.bind_override != "127.0.0.1":
             self._serve(self.cfg.bind_override)
         threading.Thread(target=self._watch_tailscale, name="pal-tailscale", daemon=True).start()
+        threading.Thread(target=self._watch_lan, name="pal-lan", daemon=True).start()
+        if os.name == "nt":
+            from .power import PowerKeeper
+
+            self.power = PowerKeeper(self.cfg, self.worker.busy)
+            self.power.start()
+            self.app.state.power = self.power
+        from .peers import PeerSync
+
+        self.peers = PeerSync(self.store, self.cfg, self.worker, self.urls)
+        self.peers.start()
+        self.app.state.peers = self.peers
+        self.app.state.server = self
 
     def _watch_tailscale(self) -> None:
         # Сервер для телефона поднимается, только когда появляется адрес Tailscale (100.x). Никакого 0.0.0.0.
@@ -82,6 +103,23 @@ class Server:
                     if ip != self.cfg.bind_override:
                         self._serve(ip)
             time.sleep(15)
+
+    def _watch_lan(self) -> None:
+        """Домашняя сеть и раздача с телефона: адреса появляются и пропадают (ушла из дома, включила раздачу) —
+        подхватываем на лету. Только частные адреса физических адаптеров, VPN — нет. Выключатель: lan_access."""
+        while True:
+            want = set(lan_ips()) if self.cfg.lan_access else set()
+            want.discard(self.cfg.bind_override)
+            for ip in [ip for ip in self.lan if ip not in want]:
+                self.lan.pop(ip).should_exit = True
+                log.info("больше не слушаю %s", ip)
+            for ip in want - set(self.lan):
+                self.lan[ip] = self._serve(ip)
+            self._lan_wake.wait(timeout=15)
+            self._lan_wake.clear()
+
+    def lan_changed(self) -> None:
+        self._lan_wake.set()
 
 
 # --- автозапуск через HKCU\...\Run ---

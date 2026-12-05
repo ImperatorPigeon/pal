@@ -4,19 +4,19 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>pal</title>
-  <link rel="stylesheet" href="/app/app.css?v=4">
+  <link rel="stylesheet" href="/app/app.css?v=5">
 </head>
 <body>
-  <!-- экраны рисует app.js: список / поиск / выбор / запись детально / настройки -->
+  <!-- СЌРєСЂР°РЅС‹ СЂРёСЃСѓРµС‚ app.js: СЃРїРёСЃРѕРє / РїРѕРёСЃРє / РІС‹Р±РѕСЂ / Р·Р°РїРёСЃСЊ РґРµС‚Р°Р»СЊРЅРѕ / РЅР°СЃС‚СЂРѕР№РєРё -->
   <main id="screen"></main>
 
-  <!-- нижняя размытая полоса с микрофоном (макет «pc») -->
+  <!-- РЅРёР¶РЅСЏСЏ СЂР°Р·РјС‹С‚Р°СЏ РїРѕР»РѕСЃР° СЃ РјРёРєСЂРѕС„РѕРЅРѕРј (РјР°РєРµС‚ В«pcВ») -->
   <div id="band" class="band">
     <div id="band-msg" class="warn"></div>
-    <button id="mic" class="icon-btn" title="Записать (пробел)"><img src="/app/icons/mic-button.svg" width="64" height="64" alt="Записать"></button>
+    <button id="mic" class="icon-btn" title="Р—Р°РїРёСЃР°С‚СЊ (РїСЂРѕР±РµР»)"><img src="/app/icons/mic-button.svg" width="64" height="64" alt="Р—Р°РїРёСЃР°С‚СЊ"></button>
   </div>
 
-  <!-- запись: всё размыто, внизу переливающиеся шары, волна, таймер, кнопки -->
+  <!-- Р·Р°РїРёСЃСЊ: РІСЃС‘ СЂР°Р·РјС‹С‚Рѕ, РІРЅРёР·Сѓ РїРµСЂРµР»РёРІР°СЋС‰РёРµСЃСЏ С€Р°СЂС‹, РІРѕР»РЅР°, С‚Р°Р№РјРµСЂ, РєРЅРѕРїРєРё -->
   <div id="rec" class="rec hidden">
     <div class="blobs">
       <div class="blob b1"></div>
@@ -24,25 +24,25 @@
       <div class="blob b3"></div>
     </div>
     <div class="rec-content">
-      <div id="wave" class="wave" title="Отметить момент"></div>
+      <div id="wave" class="wave" title="РћС‚РјРµС‚РёС‚СЊ РјРѕРјРµРЅС‚"></div>
       <div class="timer"><img id="timer-dot" src="/app/icons/timer-dot.svg" width="10" height="10" alt=""><span id="timer">00:00:00</span></div>
       <div class="rec-buttons">
-        <button id="rec-pause" class="icon-btn round58" title="Пауза"><span class="bars"><i></i><i></i></span></button>
-        <button id="rec-resume" class="icon-btn hidden" title="Продолжить"><img src="/app/icons/rec-play.svg" width="58" height="58" alt=""></button>
-        <button id="rec-discard" class="icon-btn" title="Выбросить"><img src="/app/icons/rec-close.svg" width="58" height="58" alt=""></button>
-        <button id="rec-save" class="icon-btn" title="Сохранить"><img src="/app/icons/rec-save.svg" width="58" height="58" alt=""></button>
+        <button id="rec-pause" class="icon-btn round58" title="РџР°СѓР·Р°"><span class="bars"><i></i><i></i></span></button>
+        <button id="rec-resume" class="icon-btn hidden" title="РџСЂРѕРґРѕР»Р¶РёС‚СЊ"><img src="/app/icons/rec-play.svg" width="58" height="58" alt=""></button>
+        <button id="rec-discard" class="icon-btn" title="Р’С‹Р±СЂРѕСЃРёС‚СЊ"><img src="/app/icons/rec-close.svg" width="58" height="58" alt=""></button>
+        <button id="rec-save" class="icon-btn" title="РЎРѕС…СЂР°РЅРёС‚СЊ"><img src="/app/icons/rec-save.svg" width="58" height="58" alt=""></button>
       </div>
     </div>
   </div>
 
-  <!-- окно без рамки: верхняя полоса таскает окно, справа «свернуть» и «закрыть» (только в окне pal) -->
+  <!-- РѕРєРЅРѕ Р±РµР· СЂР°РјРєРё: РІРµСЂС…РЅСЏСЏ РїРѕР»РѕСЃР° С‚Р°СЃРєР°РµС‚ РѕРєРЅРѕ, СЃРїСЂР°РІР° В«СЃРІРµСЂРЅСѓС‚СЊВ» Рё В«Р·Р°РєСЂС‹С‚СЊВ» (С‚РѕР»СЊРєРѕ РІ РѕРєРЅРµ pal) -->
   <div id="chrome" class="chrome hidden">
     <div class="pywebview-drag-region drag"></div>
-    <button id="win-min" class="win-btn" title="Свернуть"><svg width="10" height="10" viewBox="0 0 10 10"><path d="M1 5h8" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg></button>
-    <button id="win-close" class="win-btn close" title="Закрыть"><svg width="10" height="10" viewBox="0 0 10 10"><path d="M1.5 1.5l7 7M8.5 1.5l-7 7" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg></button>
+    <button id="win-min" class="win-btn" title="РЎРІРµСЂРЅСѓС‚СЊ"><svg width="10" height="10" viewBox="0 0 10 10"><path d="M1 5h8" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg></button>
+    <button id="win-close" class="win-btn close" title="Р—Р°РєСЂС‹С‚СЊ"><svg width="10" height="10" viewBox="0 0 10 10"><path d="M1.5 1.5l7 7M8.5 1.5l-7 7" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg></button>
   </div>
 
   <div id="toast" class="toast hidden"></div>
-  <script src="/app/app.js?v=3"></script>
+  <script src="/app/app.js?v=5"></script>
 </body>
 </html>

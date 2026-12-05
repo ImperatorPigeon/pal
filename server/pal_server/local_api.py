@@ -56,6 +56,15 @@ def _text(rec: dict) -> str:
     return edited if edited is not None else rec.get("transcriptRaw") or ""
 
 
+def _autostart() -> bool:
+    try:
+        from .app_main import autostart_enabled
+
+        return autostart_enabled()
+    except Exception:  # noqa: BLE001
+        return False
+
+
 def _stamp(ms: int) -> str:
     t = time.localtime(ms / 1000)
     return f"[{t.tm_mday} {MONTHS[t.tm_mon - 1]} {t.tm_year}, {t.tm_hour:02d}:{t.tm_min:02d}]"
@@ -133,6 +142,77 @@ def register_local(app: FastAPI, store: Store, worker: Worker, cfg: Config, stat
             worker.llm.kick()  # ИИ перепишет заголовок и саммари по новому тексту
         return store.get(rid)
 
+    # --- выключатели и другие ПК (окно pal → настройки) ---
+    @app.get("/local/api/settings", dependencies=dep)
+    def get_settings(request: Request):
+        from .peers import this_code
+
+        srv = getattr(request.app.state, "server", None)
+        power = getattr(request.app.state, "power", None)
+        peers = getattr(request.app.state, "peers", None)
+        urls = srv.urls() if srv else []
+        return {
+            "deviceName": cfg.device_name,
+            "lanAccess": cfg.lan_access,
+            "lanUrls": [u for u in urls if "//100." not in u],
+            "stayAwake": cfg.stay_awake_on_power,
+            "powerState": power.state if power else "",
+            "improvePhone": cfg.improve_phone,
+            "autostart": _autostart(),
+            "code": this_code(cfg, urls),
+            "peers": peers.list() if peers else [],
+        }
+
+    @app.put("/local/api/settings", dependencies=dep)
+    async def put_settings(request: Request):
+        body = await request.json()
+        if "lanAccess" in body:
+            cfg.lan_access = bool(body["lanAccess"])
+        if "stayAwake" in body:
+            cfg.stay_awake_on_power = bool(body["stayAwake"])
+        if "improvePhone" in body:
+            cfg.improve_phone = bool(body["improvePhone"])
+        if "deviceName" in body and str(body["deviceName"]).strip():
+            cfg.device_name = str(body["deviceName"]).strip()[:40]
+        save_config(cfg)
+        if "autostart" in body:
+            from .app_main import set_autostart
+
+            set_autostart(bool(body["autostart"]))
+        srv = getattr(request.app.state, "server", None)
+        if srv and "lanAccess" in body:
+            srv.lan_changed()
+        power = getattr(request.app.state, "power", None)
+        if power and "stayAwake" in body:
+            power.apply()
+        return get_settings(request)
+
+    @app.post("/local/api/peers", dependencies=dep)
+    async def add_peer(request: Request):
+        body = await request.json()
+        peers = getattr(request.app.state, "peers", None)
+        if not peers:
+            raise HTTPException(503, "синк между ПК не запущен")
+        try:
+            p = peers.add(str(body.get("code", "")))
+        except ValueError as e:
+            raise HTTPException(400, str(e)) from e
+        return {"id": p["id"], "name": p["name"]}
+
+    @app.post("/local/api/setup", dependencies=dep)
+    def setup_command(request: Request):
+        from .setup import install_command
+
+        srv = getattr(request.app.state, "server", None)
+        return install_command(request.app.state.setup_codes, srv.urls() if srv else [])
+
+    @app.delete("/local/api/peers/{pid}", dependencies=dep)
+    def remove_peer(pid: str, request: Request):
+        peers = getattr(request.app.state, "peers", None)
+        if peers:
+            peers.remove(pid)
+        return {"ok": True}
+
     @app.get("/local/api/llm", dependencies=dep)
     def llm_status():
         return {"model": cfg.llm_model, "state": worker.llm.state, "current": worker.llm.current}
@@ -189,6 +269,7 @@ def register_local(app: FastAPI, store: Store, worker: Worker, cfg: Config, stat
             "durationSec": float(m.get("durationSec") or probe_duration(dest)),
             "moments": [float(x) for x in m.get("moments") or []],
             "status": "queued_laptop",
+            "processedBy": {"device": cfg.device_id},  # записано здесь — здесь и обрабатываем
         }
         store.upsert({"id": rid, **fields, "fieldTimes": {k: t for k in fields}, "manualFields": []})
         store.set_audio_file(rid, dest.name)

@@ -29,7 +29,7 @@ from .store import Store, now_ms
 from .worker import Worker
 
 
-def create_app(store: Store, worker: Worker, cfg: Config, pairing_url: callable) -> FastAPI:  # type: ignore[valid-type]
+def create_app(store: Store, worker: Worker, cfg: Config, pairing_url: callable, urls: callable) -> FastAPI:  # type: ignore[valid-type]
     app = FastAPI(title="pal", version=__version__, docs_url=None, redoc_url=None, openapi_url=None)
 
     def auth(authorization: str = Header(default="")) -> None:
@@ -50,7 +50,33 @@ def create_app(store: Store, worker: Worker, cfg: Config, pairing_url: callable)
             "model": cfg.asr_model,
             "device": worker.device,
             "now": now_ms(),
+            # кто это и где ещё его можно найти (домашняя сеть, раздача с телефона, Tailscale)
+            "pc": {"id": cfg.device_id, "name": cfg.device_name},
+            "urls": urls(),
         }
+
+    def take(rid: str) -> dict | None:
+        """Запись пришла с аудио: если её ещё никто не взял — берём себе (распознать / улучшить)."""
+        rec = store.get(rid)
+        if not rec or rec.get("deleted") or not store.audio_file(rid):
+            return rec
+        pb = rec.get("processedBy") or {}
+        if pb.get("device"):
+            return rec
+        mine = {**pb, "device": cfg.device_id}
+        if rec.get("status") == "queued_laptop":
+            return store.update_auto(rid, processedBy=mine)
+        # распознал телефон (Apple) — распознаём заново GigaAM: он точнее. Текст Apple сохраняем.
+        if (
+            cfg.improve_phone
+            and pb.get("transcript") == "apple"
+            and rec.get("status") in ("transcribed", "done")
+            and rec.get("transcriptEdited") is None
+            and "transcript" not in (rec.get("manualFields") or [])
+        ):
+            mine["appleTranscript"] = rec.get("transcriptRaw") or ""
+            return store.update_auto(rid, processedBy=mine, status="queued_laptop")
+        return store.update_auto(rid, processedBy=mine)
 
     @app.post("/recordings", dependencies=[Depends(auth)])
     async def upload(meta: str = Form(...), audio: UploadFile | None = File(default=None)):
@@ -59,7 +85,7 @@ def create_app(store: Store, worker: Worker, cfg: Config, pairing_url: callable)
         if not rid or "/" in rid or "\\" in rid or ".." in rid:
             raise HTTPException(400, "bad id")
         merged = store.upsert(rec)
-        if audio is not None and not store.audio_file(rid):
+        if audio is not None and not store.audio_file(rid) and not merged.get("deleted"):
             ext = ".m4a"
             if audio.filename and "." in audio.filename:
                 ext = "." + audio.filename.rsplit(".", 1)[-1].lower()[:5]
@@ -67,6 +93,12 @@ def create_app(store: Store, worker: Worker, cfg: Config, pairing_url: callable)
             with dest.open("wb") as f:
                 shutil.copyfileobj(audio.file, f)
             store.set_audio_file(rid, dest.name)
+            merged = take(rid)
+        if merged and merged.get("deleted"):
+            name = store.audio_file(rid)
+            if name:
+                (AUDIO_DIR / name).unlink(missing_ok=True)
+                store.set_audio_file(rid, None)
             merged = store.get(rid)
         if merged and merged.get("status") == "queued_laptop":
             worker.kick()
@@ -131,15 +163,19 @@ def create_app(store: Store, worker: Worker, cfg: Config, pairing_url: callable)
     def pair_page(request: Request):
         if not request.client or request.client.host != "127.0.0.1":
             raise HTTPException(404)
-        url = pairing_url()
+        url = pairing_url() or next(iter(urls()), None)  # без Tailscale — хотя бы по домашней сети
         if not url:
             return HTMLResponse(
                 "<meta charset=utf-8><body style='font:20px sans-serif;padding:40px'>"
-                "Tailscale не найден. Запусти Tailscale и войди в аккаунт — QR появится здесь.</body>"
+                "Нет ни Tailscale, ни домашней сети. Подключись к Wi-Fi или запусти Tailscale — QR появится здесь.</body>"
             )
         import qrcode
 
-        payload = json.dumps({"pal": 1, "url": url, "token": cfg.pairing_token})
+        payload = json.dumps(
+            {"pal": 1, "url": url, "token": cfg.pairing_token, "id": cfg.device_id, "name": cfg.device_name,
+             "urls": urls()},
+            ensure_ascii=False,
+        )
         img = qrcode.make(payload, box_size=10, border=2)
         buf = io.BytesIO()
         img.save(buf, format="PNG")
@@ -153,7 +189,22 @@ display:flex;flex-direction:column;align-items:center;justify-content:center;min
 <div style="color:#888">{url}</div></body>"""
         )
 
-    from .local_api import register_local
+    @app.post("/peers/hello", dependencies=[Depends(auth)])
+    async def peer_hello(request: Request):
+        """Другой ПК подключился к нам — запоминаем и его, чтобы синк шёл в обе стороны."""
+        body = await request.json()
+        peers = getattr(request.app.state, "peers", None)
+        if not peers:
+            raise HTTPException(503)
+        try:
+            peers.add(str(body.get("code", "")), check=False)
+        except ValueError as e:
+            raise HTTPException(400, str(e)) from e
+        return {"ok": True}
 
+    from .local_api import register_local
+    from .setup import register_setup
+
+    app.state.setup_codes = register_setup(app, cfg, urls)
     register_local(app, store, worker, cfg, lambda: {"pairingUrl": pairing_url()})
     return app
