@@ -76,39 +76,53 @@ function EdgeGlow({ running, level }: { running: boolean; level: SharedValue<num
   const { width, height } = useWindowDimensions();
   const id = useId().replace(/:/g, '');
   const enter = useSharedValue(0);
-  const breath = useLoop(running, 3800);
-  const drift = useLoop(running, 6100, 0.5);
-  const sway = useLoop(running, 7300, 0.3);
+  const breath = useLoop(running, 2800);
+  const drift = useLoop(running, 4300, 0.5);
+  const sway = useLoop(running, 5200, 0.3);
 
   useEffect(() => {
     enter.value = withTiming(1, { duration: 1100, easing: Easing.out(Easing.cubic), reduceMotion: RM });
   }, [enter]);
 
-  const W = width * 1.3;
-  const H = height * 1.2;
+  // эллипс почти по размеру экрана: верхний край экрана — на краю эллипса, бока — близко к нему.
+  // Слой вдвое больше экрана (за эллипсом — тот же цвет), чтобы при движении не показывались его края.
+  const RX = width * 0.575;
+  const RY = height * 0.49;
+  const CY = height * 0.47;
+  const W = width * 2;
+  const H = height * 2;
 
   const style = useAnimatedStyle(() => ({
-    opacity: enter.value * (interpolate(breath.value, [0, 1], [0.7, 1]) + level.value * 0.25),
+    opacity: enter.value * Math.min(1, interpolate(breath.value, [0, 1], [0.5, 1]) + level.value * 0.45),
     transform: [
-      { translateX: interpolate(sway.value, [0, 1], [-14, 14]) },
-      { translateY: interpolate(drift.value, [0, 1], [-18, 18]) },
+      { translateX: interpolate(sway.value, [0, 1], [-22, 22]) },
+      { translateY: interpolate(drift.value, [0, 1], [-26, 26]) },
       // меньше масштаб — рамка толще (свечение заходит глубже в экран)
-      { scaleX: interpolate(breath.value, [0, 1], [1.04, 0.97]) - level.value * 0.05 + (1 - enter.value) * 0.15 },
-      { scaleY: interpolate(breath.value, [0, 1], [1.03, 0.98]) - level.value * 0.04 + (1 - enter.value) * 0.1 },
+      { scaleX: interpolate(breath.value, [0, 1], [1.08, 0.92]) - level.value * 0.1 + (1 - enter.value) * 0.2 },
+      { scaleY: interpolate(breath.value, [0, 1], [1.06, 0.93]) - level.value * 0.08 + (1 - enter.value) * 0.15 },
     ],
   }));
 
   return (
     <Animated.View
-      style={[{ position: 'absolute', width: W, height: H, left: (width - W) / 2, top: (height - H) / 2 - height * 0.08 }, style]}
+      style={[{ position: 'absolute', width: W, height: H, left: (width - W) / 2, top: CY - H / 2 }, style]}
     >
       <Svg width={W} height={H}>
         <Defs>
-          <RadialGradient id={id} cx="50%" cy="50%" rx="50%" ry="50%" fx="50%" fy="45%">
+          <RadialGradient
+            id={id}
+            gradientUnits="userSpaceOnUse"
+            cx={W / 2}
+            cy={H / 2}
+            fx={W / 2}
+            fy={H / 2}
+            rx={RX}
+            ry={RY}
+          >
             <Stop offset="0" stopColor={colors.accent} stopOpacity={0} />
-            <Stop offset="0.6" stopColor={colors.accent} stopOpacity={0} />
-            <Stop offset="0.82" stopColor={colors.accent} stopOpacity={0.16} />
-            <Stop offset="1" stopColor={colors.accent} stopOpacity={0.32} />
+            <Stop offset="0.5" stopColor={colors.accent} stopOpacity={0} />
+            <Stop offset="0.78" stopColor={colors.accent} stopOpacity={0.3} />
+            <Stop offset="1" stopColor={colors.accent} stopOpacity={0.55} />
           </RadialGradient>
         </Defs>
         <Rect x={0} y={0} width={W} height={H} fill={`url(#${id})`} />

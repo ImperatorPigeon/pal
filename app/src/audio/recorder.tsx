@@ -73,7 +73,7 @@ export function RecorderProvider({ children }: { children: ReactNode }) {
   const smooth = useRef(0);
   useEffect(() => {
     if (phase !== 'recording') return;
-    smooth.current = smooth.current * 0.55 + dbToLevel(state.metering) * 0.45;
+    smooth.current = smooth.current * 0.4 + dbToLevel(state.metering) * 0.6;
     const v = smooth.current;
     setLevels((prev) => [...prev.slice(1), v]);
   }, [state.metering, state.durationMillis, phase]);
