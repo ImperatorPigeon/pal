@@ -119,8 +119,9 @@ textarea.editable { min-height: 160px; }
   position: fixed; left: 0; right: 0; bottom: 0; padding: 64px 24px 24px; z-index: 6;
   display: flex; flex-direction: column; align-items: center; gap: 8px;
   backdrop-filter: blur(5px); background: rgba(0, 0, 0, 0.01);
-  -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 40px);
-  mask-image: linear-gradient(to bottom, transparent 0, #000 40px);
+  /* прогрессивное размытие из макета: сверху блюра нет, к низу плавно нарастает */
+  -webkit-mask-image: linear-gradient(to bottom, transparent 0%, rgba(0,0,0,0.35) 30%, rgba(0,0,0,0.8) 60%, #000 85%);
+  mask-image: linear-gradient(to bottom, transparent 0%, rgba(0,0,0,0.35) 30%, rgba(0,0,0,0.8) 60%, #000 85%);
   pointer-events: none;
 }
 .band > * { pointer-events: auto; }

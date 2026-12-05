@@ -2,9 +2,11 @@
 // Покой (макет «- 3»): внизу размытая полоса с кнопкой-микрофоном.
 // Запись (макет «- 1»): весь экран размыт, внизу переливающиеся шары, волна, таймер и
 //   кнопки ‖/▶ (пауза), ✕ (выбросить), 💾 (сохранить). Тап по волне — «момент».
-import { useEffect, useState } from 'react';
-import { Alert, Linking, Pressable, StyleSheet, Text, View } from 'react-native';
+import { useEffect, useState, type ComponentType, type ReactElement, type ReactNode } from 'react';
+import { Alert, Linking, Pressable, StyleSheet, Text, View, type StyleProp, type ViewStyle } from 'react-native';
+import MaskedViewLib from '@react-native-masked-view/masked-view';
 import { BlurView } from 'expo-blur';
+import { LinearGradient } from 'expo-linear-gradient';
 import Animated, { Easing, FadeIn, FadeOut, useAnimatedProps, useSharedValue, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Glass } from './Glass';
@@ -29,7 +31,7 @@ export function RecorderBar() {
   if (!active) {
     return (
       <Animated.View entering={FadeIn.duration(260)} pointerEvents="box-none" style={[s.band, { paddingBottom: bottom }]}>
-        <BlurView intensity={12} tint="dark" style={StyleSheet.absoluteFill} />
+        <ProgressiveBlur />
         {r.permissionDenied ? (
           <Pressable onPress={() => Linking.openSettings()}>
             <Text style={s.warn}>нет доступа к микрофону · открыть настройки</Text>
@@ -47,6 +49,37 @@ export function RecorderBar() {
   }
 
   return <RecordingOverlay bottom={bottom} />;
+}
+
+/**
+ * Прогрессивное размытие из макета (Background blur → Progressive): сверху полосы блюра нет,
+ * к низу он плавно нарастает. Блюр показываем через маску-градиент — без резкой границы.
+ * Два слоя: слабый начинается раньше, сильный — ниже, так переход мягче.
+ */
+// типы библиотеки написаны под старый React — сам компонент рабочий
+const MaskedView = MaskedViewLib as unknown as ComponentType<{ style?: StyleProp<ViewStyle>; maskElement: ReactElement; children: ReactNode }>;
+
+function ProgressiveBlur() {
+  return (
+    <View pointerEvents="none" style={StyleSheet.absoluteFill}>
+      <MaskedView
+        style={StyleSheet.absoluteFill}
+        maskElement={
+          <LinearGradient colors={['transparent', '#000']} locations={[0, 0.45]} style={StyleSheet.absoluteFill} />
+        }
+      >
+        <BlurView intensity={8} tint="dark" style={StyleSheet.absoluteFill} />
+      </MaskedView>
+      <MaskedView
+        style={StyleSheet.absoluteFill}
+        maskElement={
+          <LinearGradient colors={['transparent', '#000']} locations={[0.25, 0.85]} style={StyleSheet.absoluteFill} />
+        }
+      >
+        <BlurView intensity={18} tint="dark" style={StyleSheet.absoluteFill} />
+      </MaskedView>
+    </View>
+  );
 }
 
 // Размытие нарастает плавно (сила блюра 0 → 30), а не включается рывком.
