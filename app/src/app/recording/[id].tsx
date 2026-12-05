@@ -30,17 +30,18 @@ export default function RecordingScreen() {
 
   const [title, setTitle] = useState('');
   const [text, setText] = useState('');
-  const [editingText, setEditingText] = useState(false);
+  // редактирование — только после кнопки «редактировать»
+  const [editing, setEditing] = useState(false);
   const [selection, setSelection] = useState({ start: 0, end: 0 });
   const [toast, setToast] = useState<string | null>(null);
   const laptop = useLaptop();
 
   // подтягиваем свежие данные, пока я не редактирую
   useEffect(() => {
-    if (!rec) return;
+    if (!rec || editing) return;
     setTitle(recordingTitle(rec));
-    if (!editingText) setText(displayText(rec));
-  }, [rec, editingText]);
+    setText(displayText(rec));
+  }, [rec, editing]);
 
   const flash = (msg: string) => {
     setToast(msg);
@@ -64,14 +65,25 @@ export default function RecordingScreen() {
   const edited = rec.transcriptEdited !== null;
   const pinnedQuote = rec.quotes.find((q) => q.pinned) ?? rec.quotes[0];
 
-  const saveTitle = async () => {
-    const t = title.trim();
-    if (t && t !== recordingTitle(rec)) await editRecordingManually(rec.id, 'title', { title: t });
+  const startEdit = () => {
+    setSelection({ start: 0, end: 0 });
+    setEditing(true);
   };
 
-  const saveText = async () => {
-    setEditingText(false);
+  const cancelEdit = () => {
+    setTitle(recordingTitle(rec));
+    setText(displayText(rec));
+    setSelection({ start: 0, end: 0 });
+    setEditing(false);
+  };
+
+  const saveEdit = async () => {
+    const t = title.trim();
+    if (t && t !== recordingTitle(rec)) await editRecordingManually(rec.id, 'title', { title: t });
     if (text !== displayText(rec)) await editRecordingManually(rec.id, 'transcript', { transcriptEdited: text });
+    setSelection({ start: 0, end: 0 });
+    setEditing(false);
+    flash('сохранено');
   };
 
   const toDictionary = async () => {
@@ -139,15 +151,20 @@ export default function RecordingScreen() {
               <Text style={type.meta}>{shortDate(rec.createdAt)}</Text>
               <StatusTag status={rec.status} />
             </View>
-            <TextInput
-              value={title}
-              onChangeText={setTitle}
-              onEndEditing={saveTitle}
-              style={[type.cardTitle, s.input]}
-              multiline
-              blurOnSubmit
-              returnKeyType="done"
-            />
+            {editing ? (
+              <TextInput
+                value={title}
+                onChangeText={setTitle}
+                style={[type.cardTitle, s.input, s.editable]}
+                multiline
+                blurOnSubmit
+                returnKeyType="done"
+              />
+            ) : (
+              <Text style={type.cardTitle} selectable>
+                {title}
+              </Text>
+            )}
             {rec.bullets.length ? (
               <View style={{ gap: spacing.xxs }}>
                 {rec.bullets.map((b, i) => (
@@ -165,7 +182,7 @@ export default function RecordingScreen() {
           <View style={s.block}>
             <View style={s.metaRow}>
               <Text style={type.meta}>{durationHuman(rec.durationSec)}</Text>
-              {edited && !editingText ? (
+              {edited && !editing ? (
                 <Text style={[type.meta, s.link]} onPress={() => revertTranscriptEdit(rec.id)}>
                   правлено · вернуть как сказано
                 </Text>
@@ -181,27 +198,36 @@ export default function RecordingScreen() {
 
             {busy && !text ? (
               <Text style={[type.body, { color: colors.muted }]}>распознаю текст…</Text>
-            ) : (
+            ) : editing ? (
               <TextInput
                 value={text}
                 onChangeText={setText}
-                onFocus={() => setEditingText(true)}
-                onBlur={saveText}
                 onSelectionChange={(e) => setSelection(e.nativeEvent.selection)}
                 multiline
                 scrollEnabled={false}
-                placeholder={rec.status === 'transcribed' ? 'тишина — текста нет' : ''}
-                placeholderTextColor={colors.muted}
-                style={[type.body, s.input]}
+                style={[type.body, s.input, s.editable]}
               />
-            )}
+            ) : text ? (
+              <Text style={type.body} selectable>
+                {text}
+              </Text>
+            ) : rec.status === 'transcribed' ? (
+              <Text style={[type.body, { color: colors.muted }]}>тишина — текста нет</Text>
+            ) : null}
 
-            {selectedWord && selectedWord.length <= 40 && !selectedWord.includes('\n') ? (
+            {editing && selectedWord && selectedWord.length <= 40 && !selectedWord.includes('\n') ? (
               <Pill title={`в словарик: «${selectedWord}»`} onPress={toDictionary} style={s.selfStart} />
             ) : null}
           </View>
 
+          {editing ? (
+            <View style={s.actions}>
+              <Pill title="готово" onPress={saveEdit} />
+              <Pill title="отмена" variant="light" onPress={cancelEdit} />
+            </View>
+          ) : (
           <View style={s.actions}>
+            <Pill title="редактировать" variant="light" onPress={startEdit} disabled={busy} />
             <Pill title="в Claude" onPress={sendToClaude} disabled={!text} />
             <Pill title="копировать" variant="light" onPress={copy} disabled={!text} />
             <Pill title="распознать заново" variant="light" onPress={rerun} disabled={busy || rec.sourceDevice === 'laptop'} />
@@ -215,6 +241,7 @@ export default function RecordingScreen() {
             ) : null}
             <Pill title="удалить" variant="danger" onPress={remove} />
           </View>
+          )}
           {toast ? <Text style={[type.meta, s.toast]}>{toast}</Text> : null}
         </ScrollView>
       </KeyboardAvoidingView>
@@ -228,6 +255,8 @@ const s = StyleSheet.create({
   block: { gap: spacing.md },
   metaRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-end' },
   input: { padding: 0, margin: 0, textAlignVertical: 'top' },
+  // в режиме правки поле видно: тонкая рамка
+  editable: { borderWidth: 1, borderColor: colors.line, borderRadius: 8, padding: spacing.sm },
   link: { textDecorationLine: 'underline' },
   actions: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm },
   selfStart: { alignSelf: 'flex-start' },
