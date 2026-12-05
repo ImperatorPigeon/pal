@@ -2,11 +2,9 @@
 // Покой (макет «- 3»): внизу размытая полоса с кнопкой-микрофоном.
 // Запись (макет «- 1»): весь экран размыт, внизу переливающиеся шары, волна, таймер и
 //   кнопки ‖/▶ (пауза), ✕ (выбросить), 💾 (сохранить). Тап по волне — «момент».
-import { useEffect, useState, type ComponentType, type ReactElement, type ReactNode } from 'react';
-import { Alert, Linking, Pressable, StyleSheet, Text, View, type StyleProp, type ViewStyle } from 'react-native';
-import MaskedViewLib from '@react-native-masked-view/masked-view';
+import { useEffect, useState } from 'react';
+import { Alert, Linking, Pressable, StyleSheet, Text, View } from 'react-native';
 import { BlurView } from 'expo-blur';
-import { LinearGradient } from 'expo-linear-gradient';
 import Animated, { Easing, FadeIn, FadeOut, useAnimatedProps, useSharedValue, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Glass } from './Glass';
@@ -53,31 +51,24 @@ export function RecorderBar() {
 
 /**
  * Прогрессивное размытие из макета (Background blur → Progressive): сверху полосы блюра нет,
- * к низу он плавно нарастает. Блюр показываем через маску-градиент — без резкой границы.
- * Два слоя: слабый начинается раньше, сильный — ниже, так переход мягче.
+ * к низу он нарастает. Без масок (новых нативных модулей): много тонких слоёв слабого блюра,
+ * каждый начинается чуть ниже предыдущего — блюр копится к низу, а ступенька между слоями
+ * такая слабая, что границы не видно.
  */
-// типы библиотеки написаны под старый React — сам компонент рабочий
-const MaskedView = MaskedViewLib as unknown as ComponentType<{ style?: StyleProp<ViewStyle>; maskElement: ReactElement; children: ReactNode }>;
+const STEPS = 12;
+const STEP_INTENSITY = 1.6; // внизу копится ~19, как раньше было сплошным слоем
 
 function ProgressiveBlur() {
   return (
     <View pointerEvents="none" style={StyleSheet.absoluteFill}>
-      <MaskedView
-        style={StyleSheet.absoluteFill}
-        maskElement={
-          <LinearGradient colors={['transparent', '#000']} locations={[0, 0.45]} style={StyleSheet.absoluteFill} />
-        }
-      >
-        <BlurView intensity={8} tint="dark" style={StyleSheet.absoluteFill} />
-      </MaskedView>
-      <MaskedView
-        style={StyleSheet.absoluteFill}
-        maskElement={
-          <LinearGradient colors={['transparent', '#000']} locations={[0.25, 0.85]} style={StyleSheet.absoluteFill} />
-        }
-      >
-        <BlurView intensity={18} tint="dark" style={StyleSheet.absoluteFill} />
-      </MaskedView>
+      {Array.from({ length: STEPS }, (_, i) => (
+        <BlurView
+          key={i}
+          intensity={STEP_INTENSITY}
+          tint="dark"
+          style={[StyleSheet.absoluteFill, { top: `${Math.round((i / STEPS) * 80)}%` }]}
+        />
+      ))}
     </View>
   );
 }
