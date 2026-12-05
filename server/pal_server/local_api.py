@@ -159,6 +159,7 @@ def register_local(app: FastAPI, store: Store, worker: Worker, cfg: Config, stat
             "powerState": power.state if power else "",
             "improvePhone": cfg.improve_phone,
             "autostart": _autostart(),
+            "autoUpdate": cfg.auto_update,
             "code": this_code(cfg, urls),
             "peers": peers.list() if peers else [],
         }
@@ -172,6 +173,8 @@ def register_local(app: FastAPI, store: Store, worker: Worker, cfg: Config, stat
             cfg.stay_awake_on_power = bool(body["stayAwake"])
         if "improvePhone" in body:
             cfg.improve_phone = bool(body["improvePhone"])
+        if "autoUpdate" in body:
+            cfg.auto_update = bool(body["autoUpdate"])
         if "deviceName" in body and str(body["deviceName"]).strip():
             cfg.device_name = str(body["deviceName"]).strip()[:40]
         save_config(cfg)
@@ -185,6 +188,9 @@ def register_local(app: FastAPI, store: Store, worker: Worker, cfg: Config, stat
         power = getattr(request.app.state, "power", None)
         if power and "stayAwake" in body:
             power.apply()
+        up = getattr(request.app.state, "updater", None)
+        if up and "autoUpdate" in body:
+            up.check_now()
         return get_settings(request)
 
     @app.post("/local/api/peers", dependencies=dep)
@@ -198,6 +204,24 @@ def register_local(app: FastAPI, store: Store, worker: Worker, cfg: Config, stat
         except ValueError as e:
             raise HTTPException(400, str(e)) from e
         return {"id": p["id"], "name": p["name"]}
+
+    # --- обновления с GitHub ---
+    @app.get("/local/api/update", dependencies=dep)
+    def update_info(request: Request):
+        up = getattr(request.app.state, "updater", None)
+        return up.info() if up else {"enabled": False, "state": "не запущено"}
+
+    @app.post("/local/api/update/check", dependencies=dep)
+    def update_check(request: Request):
+        up = request.app.state.updater
+        up.check()
+        return up.info()
+
+    @app.post("/local/api/update/install", dependencies=dep)
+    def update_install(request: Request):
+        up = request.app.state.updater
+        up.install()
+        return up.info()
 
     @app.post("/local/api/setup", dependencies=dep)
     def setup_command(request: Request):

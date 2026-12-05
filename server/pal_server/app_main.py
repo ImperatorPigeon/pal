@@ -95,6 +95,15 @@ class Server:
         self.peers.start()
         self.app.state.peers = self.peers
         self.app.state.server = self
+        from .updater import Updater
+
+        self.updater = Updater(self.cfg, on_found=lambda new: self.notify and self.notify(
+            "Есть обновление pal", "Открой pal или значок у часов → «Обновить pal», когда будет удобно."))
+        self.updater.start()
+        self.updater.check_now()
+        self.app.state.updater = self.updater
+
+    notify = None  # значок у часов подставит сюда всплывающее уведомление
 
     def _watch_tailscale(self) -> None:
         # Сервер для телефона поднимается, только когда появляется адрес Tailscale (100.x). Никакого 0.0.0.0.
@@ -212,13 +221,20 @@ def run_tray(srv: Server) -> None:
         pystray.MenuItem("Последние обработки", pystray.Menu(history_menu)),
         pystray.MenuItem("Лог", lambda: open_path(LOG_PATH)),
         pystray.Menu.SEPARATOR,
+        pystray.MenuItem("Обновить pal", lambda: srv.updater.install(),
+                         visible=lambda item: bool(srv.updater.available)),
         pystray.MenuItem("Запускать с Windows", toggle_autostart, checked=lambda item: autostart_enabled()),
         pystray.MenuItem("Выход", quit_app),
     )
     icon = pystray.Icon("pal", idle_img, "pal", menu)
+    srv.notify = lambda title, text: icon.notify(text, title)
 
     def refresh():
+        had_update = None
         while True:
+            if bool(srv.updater.available) != had_update:
+                had_update = bool(srv.updater.available)
+                icon.update_menu()  # показать / спрятать «Обновить pal»
             busy = srv.worker.current is not None
             icon.icon = busy_img if busy else idle_img
             icon.title = f"pal · {status_text()} · {queue_text()}"
@@ -232,6 +248,14 @@ def main() -> None:
     if sys.stdout is None:  # pythonw: некуда писать — гасим вывод, чтобы ничего не падало
         sys.stdout = sys.stderr = open(os.devnull, "w", encoding="utf-8")
     setup_logging()
+    if "--wait-pid" in sys.argv:  # перезапуск после обновления: ждём, пока старый pal закроется
+        import psutil
+
+        pid = int(sys.argv[sys.argv.index("--wait-pid") + 1])
+        for _ in range(150):
+            if not psutil.pid_exists(pid):
+                break
+            time.sleep(0.2)
     if os.name == "nt":
         # не плодим второй экземпляр
         import ctypes
@@ -240,6 +264,10 @@ def main() -> None:
         if ctypes.windll.kernel32.GetLastError() == 183:
             open_window()  # сервер уже работает — просто показываем окно
             return
+    from .updater import restart, update_on_start
+
+    if update_on_start(load_config()):
+        restart()  # новая версия разложена — запускаемся уже ею
     srv = Server()
     srv.start()
     if "--no-tray" in sys.argv:

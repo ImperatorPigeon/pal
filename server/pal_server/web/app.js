@@ -261,6 +261,15 @@ async function renderSettings() {
         ${tgl('stayAwake', s.stayAwake)}</div>
       <div class="row"><div>Запускать с Windows</div>${tgl('autostart', s.autostart)}</div>
     </div>
+    <div class="sec">Обновления</div>
+    <div class="block">
+      <div class="row"><div>Обновлять pal с GitHub<div class="hint">${esc(updHint(state.update))}</div></div>
+        ${tgl('autoUpdate', s.autoUpdate)}</div>
+      ${state.update?.available ? `<div class="row"><div>Новая версия<div class="hint">${esc(state.update.available.message || '')}</div></div>
+        <button class="btn main" data-act="update-install">обновить</button></div>` : ''}
+      <div class="row"><div>Проверить сейчас</div><button class="btn" data-act="update-check">проверить</button></div>
+      <div class="small">При запуске pal обновляется сам. Пока работает — только предлагает, чтобы не прервать запись.</div>
+    </div>
     <div class="sec">Другие ПК</div>
     <div class="block">
       ${peers || '<div class="small">Пока нет. Записи, словарик и правки синхронизируются между ПК сами, когда они в одной сети или в Tailscale.</div>'}
@@ -436,6 +445,13 @@ document.addEventListener('click', async (e) => {
         return;
       }
       case 'copy-setup': return copyText(state.setupCmd || '', 'команда скопирована');
+      case 'update-install': return void installUpdate();
+      case 'update-check': {
+        toast('проверяю…');
+        await api('/update/check', { method: 'POST' });
+        await checkUpdate();
+        return void renderSettings();
+      }
       case 'peer-add': {
         const code = $('#peer-code').value.trim();
         if (!code) return toast('сначала вставь код');
@@ -727,7 +743,45 @@ document.addEventListener('keydown', (e) => {
   }
 });
 
+function updHint(u) {
+  if (!u) return '';
+  const v = u.current?.sha ? `версия ${u.current.sha.slice(0, 7)}` : 'версия неизвестна';
+  return [u.dev ? 'этот ПК обновляется через git' : v, u.dev ? '' : u.state].filter(Boolean).join(' · ');
+}
+
+// ---------- обновление pal: только предлагаем, ставит кнопка ----------
+async function checkUpdate() {
+  let u = {};
+  try { u = await api('/update'); } catch { return; }
+  state.update = u;
+  let b = $('#upd-banner');
+  if (!u.available && !u.busy) { if (b) b.remove(); return; }
+  if (!b) {
+    b = document.createElement('div');
+    b.id = 'upd-banner';
+    b.className = 'pill upd-banner';
+    document.body.appendChild(b);
+  }
+  b.innerHTML = u.busy ? 'обновляю… pal перезапустится сам'
+    : `есть обновление pal <button class="btn main" data-act="update-install">обновить</button>`;
+}
+
+async function installUpdate() {
+  await api('/update/install', { method: 'POST' });
+  $('#upd-banner').textContent = 'обновляю… pal перезапустится сам';
+  // сервер закроется и запустится уже новой версией — ждём и перезагружаем окно
+  let down = false;
+  for (let i = 0; i < 300; i++) {
+    await new Promise((r) => setTimeout(r, 1000));
+    const ok = await fetch('/health').then((r) => r.ok).catch(() => false);
+    if (!ok) down = true;
+    else if (down) return location.reload();
+  }
+}
+
 // ---------- старт ----------
 render();
 void refresh().then(render);
 setInterval(refresh, 3000);
+void checkUpdate();
+setInterval(checkUpdate, 60000);

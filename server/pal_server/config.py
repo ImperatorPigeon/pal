@@ -54,6 +54,7 @@ class Config:
     # Комп (без батареи) по умолчанию засыпает как обычно — иначе он не спал бы никогда.
     stay_awake_on_power: bool = field(default_factory=_has_battery)
     improve_phone: bool = True  # записи, распознанные телефоном, распознать заново на ПК (GigaAM точнее)
+    auto_update: bool = True  # обновления с GitHub: при запуске — сразу, во время работы — предложить
     lid_ac_prev: int | None = None  # что делала крышка на зарядке до pal — вернём, если выключить
     # другие ПК с pal: [{id, name, urls: [...], token}] — синхронизируются между собой
     peers: list = field(default_factory=list)
