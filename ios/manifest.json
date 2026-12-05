@@ -1,0 +1,239 @@
+{
+ "id": "30f7315d-0137-4120-a6e1-028477597202",
+ "createdAt": "2026-12-05T22:24:26.266Z",
+ "runtimeVersion": "1",
+ "launchAsset": {
+  "hash": "XNJ7-Gys04jn7sgtdTvQTUKmKnJWJ8Zl9ksVfy_kQU4",
+  "key": "3418cf5b952a7b5ffd9f851721d6d37f",
+  "contentType": "application/javascript",
+  "url": "https://raw.githubusercontent.com/ImperatorPigeon/pal/updates/ios/_expo/static/js/ios/entry-8df9303b22192977a046afe579b370ce.hbc"
+ },
+ "assets": [
+  {
+   "hash": "mtuMXvypMuK3MrKT2oE70uMZUiYwVrzp4lF_7A8LanY",
+   "key": "0a328cd9c1afd0afe8e3b1ec5165b1b4",
+   "contentType": "image/png",
+   "url": "https://raw.githubusercontent.com/ImperatorPigeon/pal/updates/ios/assets/0a328cd9c1afd0afe8e3b1ec5165b1b4",
+   "fileExtension": ".png"
+  },
+  {
+   "hash": "LN_rjlzN55dvcBL7jM5zryIpAp7iHU8VCf7RFIccbNg",
+   "key": "7d40544b395c5949f4646f5e150fe020",
+   "contentType": "image/png",
+   "url": "https://raw.githubusercontent.com/ImperatorPigeon/pal/updates/ios/assets/7d40544b395c5949f4646f5e150fe020",
+   "fileExtension": ".png"
+  },
+  {
+   "hash": "K3RDqaWOksoRpXW9wRWYYVpX3eMFzYznDWAmBrMCzZg",
+   "key": "a132ecc4ba5c1517ff83c0fb321bc7fc",
+   "contentType": "image/png",
+   "url": "https://raw.githubusercontent.com/ImperatorPigeon/pal/updates/ios/assets/a132ecc4ba5c1517ff83c0fb321bc7fc",
+   "fileExtension": ".png"
+  },
+  {
+   "hash": "Pd0Hc-0n4j0leJ8wFzGzrEVa2L5aonoKG4OPicbSciU",
+   "key": "0ea69b5077e7c4696db85dbcba75b0e1",
+   "contentType": "image/png",
+   "url": "https://raw.githubusercontent.com/ImperatorPigeon/pal/updates/ios/assets/0ea69b5077e7c4696db85dbcba75b0e1",
+   "fileExtension": ".png"
+  },
+  {
+   "hash": "ku2BdqyMtENipfxqNwNiagAGrGt8snLumfWFAmLsBw4",
+   "key": "2d0a9133e39524f138be6d4db9f4851f",
+   "contentType": "image/png",
+   "url": "https://raw.githubusercontent.com/ImperatorPigeon/pal/updates/ios/assets/2d0a9133e39524f138be6d4db9f4851f",
+   "fileExtension": ".png"
+  },
+  {
+   "hash": "yGu0he7mh-BsUA_EI09RpnhLRTDCrhHQx2SBEQvOMQU",
+   "key": "3cd68ccdb8938e3711da2e8831b85493",
+   "contentType": "image/png",
+   "url": "https://raw.githubusercontent.com/ImperatorPigeon/pal/updates/ios/assets/3cd68ccdb8938e3711da2e8831b85493",
+   "fileExtension": ".png"
+  },
+  {
+   "hash": "0Dpc16Zu8QxRR5FvnVh4stCgpa1G9AWjHNmWfvqlWv0",
+   "key": "61ca7e64b7d605716c57706cef640b9a",
+   "contentType": "image/png",
+   "url": "https://raw.githubusercontent.com/ImperatorPigeon/pal/updates/ios/assets/61ca7e64b7d605716c57706cef640b9a",
+   "fileExtension": ".png"
+  },
+  {
+   "hash": "q1YT0s5w-mfFkm6DE1NmSUUZn8GV-m_nbF_jzsRS4xo",
+   "key": "aff2c65b39a296d4f7e96d0f58169170",
+   "contentType": "image/png",
+   "url": "https://raw.githubusercontent.com/ImperatorPigeon/pal/updates/ios/assets/aff2c65b39a296d4f7e96d0f58169170",
+   "fileExtension": ".png"
+  },
+  {
+   "hash": "xOVOagp95jaqFTN4-8YupKQWlb_t-Af5Dfexj_1zP2c",
+   "key": "d8e7601e3df962f83c62371ac14964d8",
+   "contentType": "image/png",
+   "url": "https://raw.githubusercontent.com/ImperatorPigeon/pal/updates/ios/assets/d8e7601e3df962f83c62371ac14964d8",
+   "fileExtension": ".png"
+  },
+  {
+   "hash": "IyXFOnPlTEOMu8YN_92LUT1HG6QuL1ZxPvQEuV4Mofw",
+   "key": "0747a1317bbe9c6fc340b889ef8ab3ae",
+   "contentType": "image/png",
+   "url": "https://raw.githubusercontent.com/ImperatorPigeon/pal/updates/ios/assets/0747a1317bbe9c6fc340b889ef8ab3ae",
+   "fileExtension": ".png"
+  },
+  {
+   "hash": "sbwYEMoj4sOM12lxxDWR1yYWEGEkDYt5KwV1cZbdtSg",
+   "key": "d84e297c3b3e49a614248143d53e40ca",
+   "contentType": "image/png",
+   "url": "https://raw.githubusercontent.com/ImperatorPigeon/pal/updates/ios/assets/d84e297c3b3e49a614248143d53e40ca",
+   "fileExtension": ".png"
+  },
+  {
+   "hash": "y9-SE-VfZcSNB2rNhCO3ya7k8bgRAf9slaOMTNioZGE",
+   "key": "1190ab078c57159f4245a328118fcd9a",
+   "contentType": "image/png",
+   "url": "https://raw.githubusercontent.com/ImperatorPigeon/pal/updates/ios/assets/1190ab078c57159f4245a328118fcd9a",
+   "fileExtension": ".png"
+  },
+  {
+   "hash": "0FydMNefRaeOVYWi5-xnxqBqiD3ZE34dUFnoyHszznY",
+   "key": "78c625386b4d0690b421eb0fc78f7b9c",
+   "contentType": "image/png",
+   "url": "https://raw.githubusercontent.com/ImperatorPigeon/pal/updates/ios/assets/78c625386b4d0690b421eb0fc78f7b9c",
+   "fileExtension": ".png"
+  },
+  {
+   "hash": "3Fa5dr1FY44RJfZol0NSXmiGrgvvLI9GUZlIM2hagx8",
+   "key": "dad2fa9f4394a630f0f9a0d6dabd44bc",
+   "contentType": "image/png",
+   "url": "https://raw.githubusercontent.com/ImperatorPigeon/pal/updates/ios/assets/dad2fa9f4394a630f0f9a0d6dabd44bc",
+   "fileExtension": ".png"
+  },
+  {
+   "hash": "7xP8DfxS7COBdYX9fhCfvfWTo7JUnEDOcaybDtoSzCw",
+   "key": "f3a81967828232c893d547162e922764",
+   "contentType": "image/png",
+   "url": "https://raw.githubusercontent.com/ImperatorPigeon/pal/updates/ios/assets/f3a81967828232c893d547162e922764",
+   "fileExtension": ".png"
+  },
+  {
+   "hash": "tDSnzxjC1M50fHCULqL-4tRBLZOWftkrNy-BC7kmHqU",
+   "key": "d62ddc38b69aff346c20a28774933d6a",
+   "contentType": "image/png",
+   "url": "https://raw.githubusercontent.com/ImperatorPigeon/pal/updates/ios/assets/d62ddc38b69aff346c20a28774933d6a",
+   "fileExtension": ".png"
+  },
+  {
+   "hash": "wV7HKnTROVchGAgxPVw13rf3YGxtItvdzrAADU4FR60",
+   "key": "d1ea1496f9057eb392d5bbf3732a61b7",
+   "contentType": "image/png",
+   "url": "https://raw.githubusercontent.com/ImperatorPigeon/pal/updates/ios/assets/d1ea1496f9057eb392d5bbf3732a61b7",
+   "fileExtension": ".png"
+  },
+  {
+   "hash": "ppou21tsYLhDPVttI8afUgzNimAvP2DnmW5Ilxi8F1w",
+   "key": "19eeb73b9593a38f8e9f418337fc7d10",
+   "contentType": "image/png",
+   "url": "https://raw.githubusercontent.com/ImperatorPigeon/pal/updates/ios/assets/19eeb73b9593a38f8e9f418337fc7d10",
+   "fileExtension": ".png"
+  },
+  {
+   "hash": "J_TSKdRAklv3IS1d__pF1Zayx7O7KQXJa4ObIIGh2-s",
+   "key": "ab19f4cbc543357183a20571f68380a3",
+   "contentType": "image/png",
+   "url": "https://raw.githubusercontent.com/ImperatorPigeon/pal/updates/ios/assets/ab19f4cbc543357183a20571f68380a3",
+   "fileExtension": ".png"
+  },
+  {
+   "hash": "cIp5z1YbiipIUM4CVFhNOlIxBGvgj7f630tu39sxF4s",
+   "key": "d8b800c443b8972542883e0b9de2bdc6",
+   "contentType": "image/png",
+   "url": "https://raw.githubusercontent.com/ImperatorPigeon/pal/updates/ios/assets/d8b800c443b8972542883e0b9de2bdc6",
+   "fileExtension": ".png"
+  },
+  {
+   "hash": "rPaRlXo7zOfRlYVtzpilzxTc4QvqKKpcELNVDAeOI7U",
+   "key": "412dd9275b6b48ad28f5e3d81bb1f626",
+   "contentType": "image/png",
+   "url": "https://raw.githubusercontent.com/ImperatorPigeon/pal/updates/ios/assets/412dd9275b6b48ad28f5e3d81bb1f626",
+   "fileExtension": ".png"
+  },
+  {
+   "hash": "beyjK1a5f6H6h_rNaZa0bMRRkKVTQA5_698dIJMJm1c",
+   "key": "017bc6ba3fc25503e5eb5e53826d48a8",
+   "contentType": "image/png",
+   "url": "https://raw.githubusercontent.com/ImperatorPigeon/pal/updates/ios/assets/017bc6ba3fc25503e5eb5e53826d48a8",
+   "fileExtension": ".png"
+  },
+  {
+   "hash": "78edo8TJffsVcb_2IClYqwUpxaox6DkmAFeLPjWdFEc",
+   "key": "20e71bdf79e3a97bf55fd9e164041578",
+   "contentType": "image/png",
+   "url": "https://raw.githubusercontent.com/ImperatorPigeon/pal/updates/ios/assets/20e71bdf79e3a97bf55fd9e164041578",
+   "fileExtension": ".png"
+  },
+  {
+   "hash": "uzKDE7Cd7Hi3UEJzOJy9GxSS1ltMf1m0S103TD8rQuw",
+   "key": "376ba5f44315faa2f460e5189daaa95b",
+   "contentType": "font/ttf",
+   "url": "https://raw.githubusercontent.com/ImperatorPigeon/pal/updates/ios/assets/376ba5f44315faa2f460e5189daaa95b",
+   "fileExtension": ".ttf"
+  },
+  {
+   "hash": "KTmQOcf8lOQ4tqO5k8g91PqNxuf5a_dB4UE9DQ68vt8",
+   "key": "3891041a9aeafe406dbc99a20441bbca",
+   "contentType": "font/ttf",
+   "url": "https://raw.githubusercontent.com/ImperatorPigeon/pal/updates/ios/assets/3891041a9aeafe406dbc99a20441bbca",
+   "fileExtension": ".ttf"
+  },
+  {
+   "hash": "qfeT74QQDfCn6sxCrIKQRMI_ZT_BKveufpEOHrjhPW4",
+   "key": "8029eb827d8788087c087997614b9661",
+   "contentType": "font/ttf",
+   "url": "https://raw.githubusercontent.com/ImperatorPigeon/pal/updates/ios/assets/8029eb827d8788087c087997614b9661",
+   "fileExtension": ".ttf"
+  },
+  {
+   "hash": "YOX3luoCXsst4O_gcFOP-5I5Gy4qKfNuZ5WwWz1m4UI",
+   "key": "d1a609f8f6437fc3106679b0155b7242",
+   "contentType": "font/ttf",
+   "url": "https://raw.githubusercontent.com/ImperatorPigeon/pal/updates/ios/assets/d1a609f8f6437fc3106679b0155b7242",
+   "fileExtension": ".ttf"
+  },
+  {
+   "hash": "o5-mKkntqO7PmDV8C065qdFayqlu1p4X5htXMUHya6Y",
+   "key": "62a2f2c336411288d2defe05fe34312f",
+   "contentType": "font/ttf",
+   "url": "https://raw.githubusercontent.com/ImperatorPigeon/pal/updates/ios/assets/62a2f2c336411288d2defe05fe34312f",
+   "fileExtension": ".ttf"
+  },
+  {
+   "hash": "DQwOx4kRgkgp02kx2hr4_foqYgBCcW0hORyMHfT1jlk",
+   "key": "efd97b9c471c6edca42338762df91ca2",
+   "contentType": "font/ttf",
+   "url": "https://raw.githubusercontent.com/ImperatorPigeon/pal/updates/ios/assets/efd97b9c471c6edca42338762df91ca2",
+   "fileExtension": ".ttf"
+  },
+  {
+   "hash": "LiDMctnYot1v1zDMSIzxNJMHyHMyeDPwEuIcoXp8YYc",
+   "key": "1f85dcbc8dc6e70d52eb940da65c8dfb",
+   "contentType": "font/ttf",
+   "url": "https://raw.githubusercontent.com/ImperatorPigeon/pal/updates/ios/assets/1f85dcbc8dc6e70d52eb940da65c8dfb",
+   "fileExtension": ".ttf"
+  },
+  {
+   "hash": "ua4mhd8yG0Dj2AkOtHG6q-K5Cwr3upmYqUwSnnOqPsQ",
+   "key": "9c38c770401b752d7f041519a10256dd",
+   "contentType": "font/ttf",
+   "url": "https://raw.githubusercontent.com/ImperatorPigeon/pal/updates/ios/assets/9c38c770401b752d7f041519a10256dd",
+   "fileExtension": ".ttf"
+  },
+  {
+   "hash": "7pI2CIkgYP-kRB6eiHHTAITI_570N7s53giFbITG378",
+   "key": "0c9c350c93a897865e48ef3fa9daf56b",
+   "contentType": "font/ttf",
+   "url": "https://raw.githubusercontent.com/ImperatorPigeon/pal/updates/ios/assets/0c9c350c93a897865e48ef3fa9daf56b",
+   "fileExtension": ".ttf"
+  }
+ ],
+ "metadata": {},
+ "extra": {}
+}
