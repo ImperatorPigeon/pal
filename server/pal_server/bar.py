@@ -7,6 +7,7 @@
 from __future__ import annotations
 
 import ctypes
+import json
 import logging
 import os
 import sys
@@ -41,7 +42,9 @@ def main() -> None:
         k32.SetEvent(ev)
         return
 
-    from .config import LOG_PATH, load_config
+    from .config import DATA_DIR, LOG_PATH, load_config
+
+    BAR_POS = DATA_DIR / "bar.json"
     from .icon import apply_to_window, set_app_id
     from .window import Recorder, ensure_server
 
@@ -63,7 +66,18 @@ def main() -> None:
             return {"startedAt": self.started_at, "error": self.start_error}
 
         def close(self):
+            self.remember_place()
             self.win_close()
+
+        def remember_place(self):
+            """Бар перетащили — в следующий раз он появится там же (data/bar.json, физические пиксели)."""
+            try:
+                r = wintypes.RECT()
+                hwnd = int(self._win.native.Handle.ToInt64())
+                if ctypes.windll.user32.GetWindowRect(wintypes.HWND(hwnd), ctypes.byref(r)):
+                    BAR_POS.write_text(json.dumps([r.left, r.top]), encoding="utf-8")
+            except Exception:  # noqa: BLE001
+                log.exception("бар: место")
 
     cfg = load_config()
     base = f"http://127.0.0.1:{cfg.port}"
@@ -120,38 +134,53 @@ def main() -> None:
             win.show()
 
     def _shape() -> None:
-        # Точный размер (без рамки WinForms ужимает окно на высоту заголовка), центр экрана и форма таблетки.
-        from System.Drawing import Color, Point, Rectangle, Region, Size  # pythonnet
-        from System.Drawing.Drawing2D import GraphicsPath
+        # Точный размер (без рамки WinForms ужимает окно на высоту заголовка) и место: где бар оставили
+        # в прошлый раз, иначе по центру сверху.
+        from System.Drawing import Color, Point, Size  # pythonnet
 
         form = win.native
         u32 = ctypes.windll.user32
-        scale = u32.GetDpiForWindow(int(form.Handle.ToInt64())) / 96 or 1
+        hwnd_i = int(form.Handle.ToInt64())
+        scale = u32.GetDpiForWindow(hwnd_i) / 96 or 1
         pw, ph = round(BAR_W * scale), round(BAR_H * scale)
         sx = u32.GetSystemMetrics(0)  # ширина основного экрана, физические пиксели
+        x, y = (sx - pw) // 2, round(TOP * scale)
+        try:
+            pos = json.loads(BAR_POS.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            pos = None
+        if pos:
+            # тот экран на месте (монитор не отключили) — ставим туда, куда бар перетащили
+            centre = wintypes.POINT(pos[0] + pw // 2, pos[1] + ph // 2)
+            if u32.MonitorFromPoint(centre, 0):  # MONITOR_DEFAULTTONULL
+                x, y = pos
 
         def apply():
             form.MinimumSize = Size(1, 1)
             form.Size = Size(pw, ph)
-            form.Location = Point((sx - pw) // 2, round(TOP * scale))
-            # Прозрачность WebView2 в pywebview на Windows не работает — само окно обрезаем по форме таблетки.
+            form.Location = Point(x, y)
+            # Края таблетки — без «лесенки»: окно — прозрачное стекло DWM (чёрный фон окна = прозрачно),
+            # страница рисует таблетку сама, со сглаженными краями.
             form.BackColor = Color.Black
-            path = GraphicsPath()
-            path.AddArc(Rectangle(0, 0, ph, ph), 90, 180)
-            path.AddArc(Rectangle(pw - ph, 0, ph, ph), 270, 180)
-            path.CloseFigure()
-            form.Region = Region(path)
+            wv = getattr(form, "webview", None)
+            if wv is not None:
+                wv.DefaultBackgroundColor = Color.Transparent
 
         form.Invoke(_action(apply))
 
         # pywebview в тёмной теме включает окну подложку Mica — это она серая (#202020) под всем окном.
         # Выключаем её, а заодно системные рамку и скругление Windows 11.
-        hwnd = wintypes.HWND(int(form.Handle.ToInt64()))
+        hwnd = wintypes.HWND(hwnd_i)
         dwm = ctypes.windll.dwmapi
         for attr, val in ((38, 1), (33, 1), (34, 0xFFFFFFFE)):  # BACKDROP=NONE, DONOTROUND, BORDER_COLOR=NONE
             v = ctypes.c_uint(val)
             dwm.DwmSetWindowAttribute(hwnd, attr, ctypes.byref(v), ctypes.sizeof(v))
-        log.info("бар: scale=%.2f %dx%d → %dx%d", scale, pw, ph, form.Width, form.Height)
+
+        class MARGINS(ctypes.Structure):
+            _fields_ = [("l", ctypes.c_int), ("r", ctypes.c_int), ("t", ctypes.c_int), ("b", ctypes.c_int)]
+
+        dwm.DwmExtendFrameIntoClientArea(hwnd, ctypes.byref(MARGINS(-1, -1, -1, -1)))  # всё окно — «стекло»
+        log.info("бар: scale=%.2f %dx%d в (%d, %d)", scale, pw, ph, x, y)
 
 
     def wait_toggle() -> None:
