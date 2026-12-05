@@ -70,64 +70,67 @@ function useLoop(running: boolean, dur: number, start = 0) {
   return v;
 }
 
-// Рамка: эллиптическая виньетка — в центре прозрачно, к краям приглушённый розовый (как в макете:
-// сверху и по бокам, низ перекрывают шары). Слой больше экрана, поэтому его можно двигать и масштабировать.
+// Рамка по краю экрана — скруглённый прямоугольник, повторяющий углы iPhone (а не эллипс).
+// Два слоя: широкое мягкое свечение и тонкий яркий кант. Мягкое «дышит» (толще/тоньше, ярче/тусклее),
+// кант переливается в другом ритме, от голоса всё ярче и заходит глубже.
+const SCREEN_R = 50; // скругление экрана iPhone
 function EdgeGlow({ running, level }: { running: boolean; level: SharedValue<number> }) {
   const { width, height } = useWindowDimensions();
-  const id = useId().replace(/:/g, '');
   const enter = useSharedValue(0);
-  const breath = useLoop(running, 2800);
-  const drift = useLoop(running, 4300, 0.5);
-  const sway = useLoop(running, 5200, 0.3);
+  const breath = useLoop(running, 2600);
+  const shimmer = useLoop(running, 1900, 0.5);
 
   useEffect(() => {
     enter.value = withTiming(1, { duration: 1100, easing: Easing.out(Easing.cubic), reduceMotion: RM });
   }, [enter]);
 
-  // эллипс почти по размеру экрана: верхний край экрана — на краю эллипса, бока — близко к нему.
-  // Слой вдвое больше экрана (за эллипсом — тот же цвет), чтобы при движении не показывались его края.
-  const RX = width * 0.575;
-  const RY = height * 0.49;
-  const CY = height * 0.47;
-  const W = width * 2;
-  const H = height * 2;
-
-  const style = useAnimatedStyle(() => ({
-    opacity: enter.value * Math.min(1, interpolate(breath.value, [0, 1], [0.5, 1]) + level.value * 0.45),
+  // мягкий слой: масштаб ≥ 1 — края уходят за экран, видимая полоса становится тоньше
+  const soft = useAnimatedStyle(() => ({
+    opacity: enter.value * Math.min(1, interpolate(breath.value, [0, 1], [0.55, 1]) + level.value * 0.5),
     transform: [
-      { translateX: interpolate(sway.value, [0, 1], [-22, 22]) },
-      { translateY: interpolate(drift.value, [0, 1], [-26, 26]) },
-      // меньше масштаб — рамка толще (свечение заходит глубже в экран)
-      { scaleX: interpolate(breath.value, [0, 1], [1.08, 0.92]) - level.value * 0.1 + (1 - enter.value) * 0.2 },
-      { scaleY: interpolate(breath.value, [0, 1], [1.06, 0.93]) - level.value * 0.08 + (1 - enter.value) * 0.15 },
+      { scaleX: 1 + interpolate(breath.value, [0, 1], [0.09, 0]) * (1 - level.value) + (1 - enter.value) * 0.25 },
+      { scaleY: 1 + interpolate(breath.value, [0, 1], [0.04, 0]) * (1 - level.value) + (1 - enter.value) * 0.12 },
     ],
+  }));
+  const rim = useAnimatedStyle(() => ({
+    opacity: enter.value * Math.min(1, interpolate(shimmer.value, [0, 1], [0.35, 0.9]) + level.value * 0.4),
   }));
 
   return (
-    <Animated.View
-      style={[{ position: 'absolute', width: W, height: H, left: (width - W) / 2, top: CY - H / 2 }, style]}
-    >
-      <Svg width={W} height={H}>
-        <Defs>
-          <RadialGradient
-            id={id}
-            gradientUnits="userSpaceOnUse"
-            cx={W / 2}
-            cy={H / 2}
-            fx={W / 2}
-            fy={H / 2}
-            rx={RX}
-            ry={RY}
-          >
-            <Stop offset="0" stopColor={colors.accent} stopOpacity={0} />
-            <Stop offset="0.5" stopColor={colors.accent} stopOpacity={0} />
-            <Stop offset="0.78" stopColor={colors.accent} stopOpacity={0.3} />
-            <Stop offset="1" stopColor={colors.accent} stopOpacity={0.55} />
-          </RadialGradient>
-        </Defs>
-        <Rect x={0} y={0} width={W} height={H} fill={`url(#${id})`} />
-      </Svg>
-    </Animated.View>
+    <>
+      <Animated.View style={[StyleSheet.absoluteFill, soft]}>
+        <Frame w={width} h={height} band={90} layers={18} color={colors.accent} max={0.5} />
+      </Animated.View>
+      <Animated.View style={[StyleSheet.absoluteFill, rim]}>
+        <Frame w={width} h={height} band={14} layers={5} color="#FFC4EE" max={0.75} />
+      </Animated.View>
+    </>
+  );
+}
+
+/** Полоса свечения вдоль краёв: вложенные скруглённые рамки, к центру всё прозрачнее (размытие без фильтров). */
+function Frame({ w, h, band, layers, color, max }: { w: number; h: number; band: number; layers: number; color: string; max: number }) {
+  const step = band / layers;
+  return (
+    <Svg width={w} height={h}>
+      {Array.from({ length: layers }, (_, i) => {
+        const inset = i * step + step / 2;
+        return (
+          <Rect
+            key={i}
+            x={inset}
+            y={inset}
+            width={w - inset * 2}
+            height={h - inset * 2}
+            rx={Math.max(SCREEN_R - inset, 6)}
+            fill="none"
+            stroke={color}
+            strokeWidth={step + 0.6}
+            strokeOpacity={max * Math.pow(1 - i / layers, 2)}
+          />
+        );
+      })}
+    </Svg>
   );
 }
 
