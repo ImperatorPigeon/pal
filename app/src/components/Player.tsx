@@ -1,10 +1,10 @@
-// Плеер из макета: тёмная плашка, кнопка ▶, дорожка с ручкой, время. Розовые засечки — «моменты».
+// Плеер из макета «- 4»: карточка, кнопка ▶, дорожка с точкой, время. Розовые засечки — «моменты».
 import { useEffect, useState } from 'react';
 import { Pressable, StyleSheet, Text, View, type LayoutChangeEvent } from 'react-native';
 import { setAudioModeAsync, useAudioPlayer, useAudioPlayerStatus } from 'expo-audio';
 import { timerMs } from '../lib/format';
 import { colors, radius, spacing, type } from '../theme';
-import PlayerPlay from '../../assets/design/player-play.svg';
+import PlayerPlay from '../../assets/design/v2/player-play.svg';
 
 type Props = { uri: string | null; durationSec: number; moments: number[] };
 
@@ -69,8 +69,8 @@ export function Player({ uri, durationSec, moments }: Props) {
 
 const s = StyleSheet.create({
   root: {
-    backgroundColor: colors.player,
-    borderRadius: radius.player,
+    backgroundColor: colors.card,
+    borderRadius: radius.card,
     paddingHorizontal: spacing.lg,
     paddingVertical: 10,
     flexDirection: 'row',
@@ -78,7 +78,7 @@ const s = StyleSheet.create({
     gap: spacing.md,
   },
   trackHit: { flex: 1, height: 32, justifyContent: 'center' },
-  track: { position: 'absolute', left: 0, right: 0, height: 3, borderRadius: 1.5, backgroundColor: colors.line },
+  track: { position: 'absolute', left: 0, right: 0, height: 3, borderRadius: 1.5, backgroundColor: colors.track },
   fill: { position: 'absolute', left: 0, height: 3, borderRadius: 1.5, backgroundColor: colors.onDark },
   knob: { position: 'absolute', width: 6, height: 6, borderRadius: 3, backgroundColor: colors.onDark },
   moment: { position: 'absolute', width: 2, height: 10, borderRadius: 1, backgroundColor: colors.accent },
@@ -86,9 +86,7 @@ const s = StyleSheet.create({
     width: 32,
     height: 32,
     borderRadius: 16,
-    backgroundColor: '#171717',
-    borderWidth: 1,
-    borderColor: colors.line,
+    backgroundColor: 'rgba(255,255,255,0.2)',
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',

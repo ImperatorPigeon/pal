@@ -27,7 +27,7 @@ export default function DictionaryScreen() {
             <View style={s.header}>
               <BackButton onPress={() => router.back()} />
               <Text style={type.headerDate}>Словарик</Text>
-              <View style={{ width: layout.iconButton }} />
+              <View style={{ width: layout.headerButton }} />
             </View>
             <View style={s.addRow}>
               <TextInput
@@ -59,7 +59,7 @@ export default function DictionaryScreen() {
 }
 
 const s = StyleSheet.create({
-  pad: { paddingHorizontal: layout.sheetPadX, paddingBottom: layout.sheetPadBottom },
+  pad: { paddingHorizontal: layout.screenPadX, paddingBottom: layout.navBand },
   header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   addRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
   input: {

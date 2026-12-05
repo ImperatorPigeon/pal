@@ -1,25 +1,56 @@
-// Нижняя чёрная панель из макета: ▶ / ‖ слева, волна (тап = «момент»), ✕ справа = закончить и сохранить.
+// Запись поверх любого экрана.
+// Покой (макет «- 3»): внизу размытая полоса с кнопкой-микрофоном.
+// Запись (макет «- 1»): весь экран размыт, внизу переливающиеся шары, волна, таймер и
+//   кнопки ‖/▶ (пауза), ✕ (выбросить), 💾 (сохранить). Тап по волне — «момент».
 import { useEffect, useState } from 'react';
-import { Linking, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Alert, Linking, Pressable, StyleSheet, Text, View } from 'react-native';
+import { BlurView } from 'expo-blur';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { GlowBlobs } from './GlowBlobs';
 import { BAR_COUNT, Waveform } from './Waveform';
 import { useRecorder } from '../audio/recorder';
-import { useLaptop } from '../sync/sync';
 import { timerHms } from '../lib/format';
-import { colors, fonts, layout, type } from '../theme';
-import NavPlay from '../../assets/design/nav-button-play.svg';
-import NavClose from '../../assets/design/nav-button-close.svg';
-import DotPink10 from '../../assets/design/dot-pink-10.svg';
+import { colors, fonts, layout, spacing, type } from '../theme';
+import MicButton from '../../assets/design/v2/mic-button.svg';
+import RecPlay from '../../assets/design/v2/rec-play.svg';
+import RecClose from '../../assets/design/v2/rec-close.svg';
+import RecSave from '../../assets/design/v2/rec-save.svg';
+import TimerDot from '../../assets/design/v2/timer-dot.svg';
 
 export function RecorderBar() {
   const insets = useSafeAreaInsets();
   const r = useRecorder();
-  const laptop = useLaptop();
-  const active = r.phase === 'recording' || r.phase === 'paused';
+  const active = r.phase === 'recording' || r.phase === 'paused' || r.phase === 'saving';
+  const bottom = Math.max(insets.bottom, spacing.xl);
+
+  if (!active) {
+    return (
+      <View pointerEvents="box-none" style={[s.band, { paddingBottom: bottom }]}>
+        <BlurView intensity={12} tint="dark" style={StyleSheet.absoluteFill} />
+        {r.permissionDenied ? (
+          <Pressable onPress={() => Linking.openSettings()}>
+            <Text style={s.warn}>нет доступа к микрофону · открыть настройки</Text>
+          </Pressable>
+        ) : r.error ? (
+          <Text style={s.warn}>{r.error}</Text>
+        ) : null}
+        <Pressable onPress={r.start} hitSlop={8} accessibilityLabel="Записать">
+          <MicButton width={layout.micButton} height={layout.micButton} />
+        </Pressable>
+      </View>
+    );
+  }
+
+  return <RecordingOverlay bottom={bottom} />;
+}
+
+function RecordingOverlay({ bottom }: { bottom: number }) {
+  const r = useRecorder();
   const [flash, setFlash] = useState(false);
   const [blink, setBlink] = useState(true);
+  const recording = r.phase === 'recording';
 
-  // мигающая точка на паузе
+  // мигающая точка таймера на паузе
   useEffect(() => {
     if (r.phase !== 'paused') {
       setBlink(true);
@@ -30,115 +61,96 @@ export function RecorderBar() {
   }, [r.phase]);
 
   const onMoment = () => {
-    if (!active) return;
+    if (r.phase === 'saving') return;
     r.markMoment();
     setFlash(true);
     setTimeout(() => setFlash(false), 250);
   };
 
-  const levels = r.phase === 'recording' || r.phase === 'paused' ? r.levels.slice(-BAR_COUNT) : null;
+  const onDiscard = () =>
+    Alert.alert('Выбросить запись?', 'Она не сохранится.', [
+      { text: 'Отмена', style: 'cancel' },
+      { text: 'Выбросить', style: 'destructive', onPress: () => void r.discard() },
+    ]);
 
-  let caption: React.ReactNode;
-  if (r.permissionDenied) {
-    caption = (
-      <Pressable onPress={() => Linking.openSettings()}>
-        <Text style={s.captionWarn}>нет доступа к микрофону · открыть настройки</Text>
-      </Pressable>
-    );
-  } else if (r.error) {
-    caption = <Text style={s.captionWarn}>{r.error}</Text>;
-  } else if (active) {
-    caption = (
-      <View style={s.timerRow}>
-        <View style={{ opacity: blink ? 1 : 0.2 }}>
-          <DotPink10 width={10} height={10} />
-        </View>
-        <Text style={type.timer}>
-          {timerHms(r.elapsedMs)}
-          {r.moments.length ? `  ·  момент ×${r.moments.length}` : ''}
-        </Text>
-      </View>
-    );
-  } else if (r.phase === 'saving') {
-    caption = <Text style={s.caption}>сохраняю…</Text>;
-  } else if (laptop.status === 'online' || laptop.status === 'offline') {
-    // индикатор ноута: розовая точка — онлайн, серая — офлайн (записи копятся в очереди)
-    caption = (
-      <View style={s.timerRow}>
-        <View style={[s.laptopDot, laptop.status === 'online' && { backgroundColor: colors.accent }]} />
-        <Text style={s.caption}>ноут</Text>
-      </View>
-    );
-  } else {
-    caption = null;
-  }
+  const levels = r.levels.slice(-BAR_COUNT);
+  const level = recording ? levels.slice(-4).reduce((a, b) => a + b, 0) / 4 : 0;
 
   return (
-    <View style={[s.root, { paddingBottom: Math.max(insets.bottom, 8) }]}>
-      <View style={s.row}>
-        {r.phase === 'recording' ? (
-          <Pressable onPress={r.pause} hitSlop={8} accessibilityLabel="Пауза">
-            <View style={s.pauseBtn}>
-              <View style={s.pauseBar} />
-              <View style={s.pauseBar} />
+    <View style={StyleSheet.absoluteFill}>
+      <BlurView intensity={30} tint="dark" style={StyleSheet.absoluteFill} />
+      <View style={[StyleSheet.absoluteFill, { backgroundColor: 'rgba(0,0,0,0.1)' }]} />
+      <GlowBlobs running={recording} level={level} />
+
+      <View style={[s.overlayContent, { paddingBottom: bottom }]}>
+        <Pressable onPress={onMoment} accessibilityLabel="Отметить момент" style={s.waveBlock}>
+          <Waveform levels={levels} color={flash ? colors.accent : colors.onDark} />
+          <View style={s.timerRow}>
+            <View style={{ opacity: blink ? 1 : 0.2 }}>
+              <TimerDot width={10} height={10} />
             </View>
-          </Pressable>
-        ) : (
-          <Pressable
-            onPress={r.phase === 'paused' ? r.resume : r.start}
-            disabled={r.phase === 'saving'}
-            hitSlop={8}
-            accessibilityLabel={r.phase === 'paused' ? 'Продолжить' : 'Записать'}
-          >
-            <NavPlay width={48} height={50} />
-          </Pressable>
-        )}
-
-        <Pressable onPress={onMoment} disabled={!active} accessibilityLabel="Момент" style={s.wave}>
-          <Waveform levels={levels} dim={!active} color={flash ? colors.accent : colors.onDark} />
+            <Text style={type.timer}>
+              {r.phase === 'saving' ? 'сохраняю…' : timerHms(r.elapsedMs)}
+              {r.moments.length ? `  ·  момент ×${r.moments.length}` : ''}
+            </Text>
+          </View>
         </Pressable>
 
-        <Pressable
-          onPress={r.stop}
-          disabled={!active}
-          hitSlop={8}
-          style={!active && s.disabled}
-          accessibilityLabel="Закончить и сохранить"
-        >
-          <NavClose width={49.1716} height={49.1736} />
-        </Pressable>
+        <View style={s.buttons}>
+          {recording ? (
+            <Pressable onPress={r.pause} hitSlop={8} accessibilityLabel="Пауза" style={s.pauseBtn}>
+              <View style={s.pauseBar} />
+              <View style={s.pauseBar} />
+            </Pressable>
+          ) : (
+            <Pressable onPress={r.resume} disabled={r.phase === 'saving'} hitSlop={8} accessibilityLabel="Продолжить">
+              <RecPlay width={layout.recButton} height={layout.recButton} />
+            </Pressable>
+          )}
+          <Pressable onPress={onDiscard} disabled={r.phase === 'saving'} hitSlop={8} accessibilityLabel="Выбросить">
+            <RecClose width={layout.recButton} height={layout.recButton} />
+          </Pressable>
+          <Pressable onPress={r.stop} disabled={r.phase === 'saving'} hitSlop={8} accessibilityLabel="Сохранить">
+            <RecSave width={layout.recButton} height={layout.recButton} />
+          </Pressable>
+        </View>
       </View>
-      <View style={s.captionWrap}>{caption}</View>
     </View>
   );
 }
 
 const s = StyleSheet.create({
-  root: {
-    backgroundColor: colors.frame,
-    minHeight: layout.navHeight,
-    paddingTop: 16,
-    paddingHorizontal: 24,
+  band: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    bottom: 0,
+    paddingTop: 64,
     alignItems: 'center',
-    gap: 8,
+    justifyContent: 'flex-end',
+    gap: spacing.sm,
+    overflow: 'hidden',
   },
-  row: { width: '100%', maxWidth: 434, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-  wave: { flex: 1, alignItems: 'center', justifyContent: 'center', height: 50 },
+  warn: { fontFamily: fonts.regular, fontSize: 12, color: colors.accent, textAlign: 'center' },
+  overlayContent: {
+    flex: 1,
+    justifyContent: 'flex-end',
+    alignItems: 'center',
+    paddingHorizontal: layout.screenPadX,
+    gap: spacing.xxl,
+  },
+  waveBlock: { alignItems: 'center', gap: 20, alignSelf: 'stretch' },
+  timerRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.xxs },
+  buttons: { flexDirection: 'row', alignItems: 'flex-end', gap: spacing.xl },
   pauseBtn: {
-    width: 48,
-    height: 50,
-    borderRadius: 24,
-    backgroundColor: colors.onDark,
+    width: layout.recButton,
+    height: layout.recButton,
+    borderRadius: layout.recButton / 2,
+    backgroundColor: 'rgba(255,255,255,0.25)',
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 6,
+    gap: 7,
   },
-  pauseBar: { width: 5, height: 18, borderRadius: 2.5, backgroundColor: colors.frame },
-  disabled: { opacity: 0.3 },
-  captionWrap: { minHeight: 14, justifyContent: 'center' },
-  timerRow: { flexDirection: 'row', alignItems: 'center', gap: 4 },
-  caption: { fontFamily: fonts.regular, fontSize: 12, color: colors.muted },
-  laptopDot: { width: 6, height: 6, borderRadius: 3, backgroundColor: colors.muted },
-  captionWarn: { fontFamily: fonts.regular, fontSize: 12, color: colors.accent, textAlign: 'center' },
+  pauseBar: { width: 6, height: 24, borderRadius: 3, backgroundColor: colors.onDark },
 });

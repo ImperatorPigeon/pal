@@ -30,7 +30,7 @@ export default function PairScreen() {
         <View style={s.header}>
           <BackButton onPress={() => router.back()} />
           <Text style={type.headerDate}>Ноут</Text>
-          <View style={{ width: layout.iconButton }} />
+          <View style={{ width: layout.headerButton }} />
         </View>
         {perm?.granted ? (
           <View style={s.cameraWrap}>
@@ -51,7 +51,7 @@ export default function PairScreen() {
 }
 
 const s = StyleSheet.create({
-  pad: { flex: 1, paddingHorizontal: layout.sheetPadX, paddingBottom: layout.sheetPadBottom, gap: spacing.xl },
+  pad: { flex: 1, paddingHorizontal: layout.screenPadX, paddingBottom: layout.navBand, gap: spacing.xl },
   header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-  cameraWrap: { aspectRatio: 1, borderRadius: radius.player, overflow: 'hidden', backgroundColor: colors.frame },
+  cameraWrap: { aspectRatio: 1, borderRadius: radius.card, overflow: 'hidden', backgroundColor: colors.frame },
 });

@@ -1,18 +1,22 @@
-// Единственное место для цветов, шрифтов и отступов (значения из Figma «pal»).
-// Дизайн черновой — меняем здесь, а не в экранах.
+// Единственное место для цветов, шрифтов и отступов (значения из Figma «pal», тёмная версия).
+// Меняем здесь, а не в экранах.
 import type { TextStyle } from 'react-native';
 
 export const colors = {
-  frame: '#000000', // чёрная рамка вокруг листа и нижняя панель
-  sheet: '#FFFFFF', // белый лист с контентом
-  ink: '#000000', // основной текст
-  inkSoft: '#262626', // дни недели, рамки ячеек
-  line: '#212121', // разделитель под шапкой, дорожка плеера
-  muted: '#8A8A8A', // подсказки, плейсхолдеры
-  player: '#0F0F0F', // фон плеера
+  bgTop: '#000000', // фон экрана — градиент сверху вниз
+  bgBottom: '#371C2F',
+  frame: '#000000',
+  card: 'rgba(97,97,97,0.2)', // карточки, кнопки-таблетки, поле поиска
+  cardSelected: 'rgba(255,255,255,0.2)', // выбранная карточка
+  ink: '#FFFFFF', // основной текст
+  inkSoft: 'rgba(255,255,255,0.5)', // плейсхолдер поиска, второстепенное
+  line: 'rgba(255,255,255,0.15)', // разделители, рамки полей
+  muted: 'rgba(255,255,255,0.5)', // подсказки
+  track: '#797979', // дорожка плеера
   onDark: '#FFFFFF',
-  accent: '#F279CE', // розовые точки: запись идёт, день с записями
-  danger: '#D93636',
+  accent: '#F279CE', // розовый: запись идёт, активный поиск
+  danger: '#FF6B6B',
+  dimOverlay: 'rgba(0,0,0,0.45)', // затемнение под поиском
 };
 
 export const fonts = {
@@ -25,26 +29,29 @@ export const fonts = {
 
 export const spacing = { xxs: 4, xs: 6, sm: 8, md: 12, lg: 16, xl: 24, xxl: 32 };
 
-export const radius = { cell: 8, player: 16, sheet: 32, round: 999 };
+export const radius = { card: 16, round: 999 };
 
 export const layout = {
-  sheetInset: 8, // отступ белого листа от краёв экрана
-  sheetPadTop: 48,
-  sheetPadX: 16,
-  sheetPadBottom: 32,
-  navHeight: 109, // нижняя панель записи (с учётом home indicator)
-  iconButton: 25,
+  screenPadTop: 48, // от верха экрана (или safe area)
+  screenPadX: 24,
+  cardPadX: 16,
+  headerButton: 38, // высота круглых кнопок в шапке
+  micButton: 64,
+  recButton: 58,
+  navBand: 152, // нижняя размытая полоса с микрофоном
 };
 
 export const type: Record<string, TextStyle> = {
-  dayTitle: { fontFamily: fonts.medium, fontSize: 32, color: colors.ink },
+  screenTitle: { fontFamily: fonts.medium, fontSize: 28, color: colors.ink },
   headerDate: { fontFamily: fonts.medium, fontSize: 16, color: colors.ink },
+  listTitle: { fontFamily: fonts.semibold, fontSize: 16, color: colors.ink },
+  listPreview: { fontFamily: fonts.regular, fontSize: 12, lineHeight: 15, color: colors.ink },
+  listMeta: { fontFamily: fonts.light, fontSize: 10, color: colors.ink },
   cardTitle: { fontFamily: fonts.semibold, fontSize: 18, color: colors.ink },
   body: { fontFamily: fonts.regular, fontSize: 14, lineHeight: 18, color: colors.ink },
   meta: { fontFamily: fonts.light, fontSize: 12, color: colors.ink },
-  dayName: { fontFamily: fonts.light, fontSize: 10, color: colors.inkSoft },
-  dayNum: { fontFamily: fonts.bold, fontSize: 12, color: colors.ink },
   timer: { fontFamily: fonts.regular, fontSize: 12, color: colors.onDark },
   button: { fontFamily: fonts.medium, fontSize: 14, color: colors.onDark },
+  searchInput: { fontFamily: fonts.medium, fontSize: 16, color: colors.ink },
   section: { fontFamily: fonts.semibold, fontSize: 14, color: colors.ink },
 };

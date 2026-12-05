@@ -1,64 +1,98 @@
-// Мелкие общие элементы из макета.
+// Общие элементы из макета (тёмная версия).
 import type { ReactNode } from 'react';
 import { Pressable, StyleSheet, Text, View, type StyleProp, type ViewStyle } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import Svg, { Circle, Path } from 'react-native-svg';
+import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
 import { colors, fonts, layout, radius, spacing, type } from '../theme';
-import Gear from '../../assets/design/gear.svg';
-import BackArrow from '../../assets/design/back-arrow.svg';
-import Spark from '../../assets/design/spark.svg';
+import SearchIcon from '../../assets/design/v2/search.svg';
+import SearchActiveIcon from '../../assets/design/v2/search-active.svg';
+import GearIcon from '../../assets/design/v2/gear.svg';
+import ShareIcon from '../../assets/design/v2/share.svg';
+import BackButtonSvg from '../../assets/design/v2/back-button.svg';
+import Spark from '../../assets/design/v2/spark.svg';
+import CheckOn from '../../assets/design/v2/check-on.svg';
 import type { RecordingStatus } from '../data/types';
 
-/** Белый лист со скруглением 32 на чёрном фоне. */
-export function Sheet({ children }: { children: ReactNode }) {
-  const insets = useSafeAreaInsets();
+/** Фон всего приложения: градиент чёрный → тёмно-сливовый. */
+export function Background() {
   return (
-    <View style={s.frame}>
-      <View style={[s.sheet, { paddingTop: Math.max(layout.sheetPadTop, insets.top + 4) }]}>{children}</View>
-    </View>
+    <Svg style={StyleSheet.absoluteFill} width="100%" height="100%" preserveAspectRatio="none">
+      <Defs>
+        <LinearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
+          <Stop offset="0" stopColor={colors.bgTop} />
+          <Stop offset="1" stopColor={colors.bgBottom} />
+        </LinearGradient>
+      </Defs>
+      <Rect x="0" y="0" width="100%" height="100%" fill="url(#bg)" />
+    </Svg>
   );
 }
 
-/** Чёрная круглая кнопка 25×25 (button_icon). */
-export function IconButton({ onPress, children, label }: { onPress: () => void; children: ReactNode; label: string }) {
+/** Экран: прозрачный (фон общий), отступы как в макете. */
+export function Sheet({ children }: { children: ReactNode }) {
+  const insets = useSafeAreaInsets();
+  return <View style={[s.screen, { paddingTop: Math.max(layout.screenPadTop, insets.top + 4) }]}>{children}</View>;
+}
+
+/** Таблетка с иконками в шапке (лупа, шестерёнка, «поделиться»). */
+export function HeaderPill({ children }: { children: ReactNode }) {
+  return <View style={s.headerPill}>{children}</View>;
+}
+
+export function HeaderIcon({
+  kind,
+  onPress,
+  active,
+}: {
+  kind: 'search' | 'settings' | 'share';
+  onPress: () => void;
+  active?: boolean;
+}) {
+  const label = kind === 'search' ? (active ? 'Закрыть поиск' : 'Поиск') : kind === 'settings' ? 'Настройки' : 'Поделиться';
   return (
-    <Pressable onPress={onPress} hitSlop={10} accessibilityLabel={label} style={s.iconBtn}>
-      {children}
+    <Pressable onPress={onPress} hitSlop={8} accessibilityLabel={label}>
+      {kind === 'search' ? (
+        active ? (
+          <SearchActiveIcon width={18} height={18} />
+        ) : (
+          <SearchIcon width={18} height={18} />
+        )
+      ) : kind === 'settings' ? (
+        <GearIcon width={19.136} height={20} />
+      ) : (
+        <ShareIcon width={18.5} height={20.5} />
+      )}
     </Pressable>
   );
 }
 
+/** Круглая кнопка 38 с шестерёнкой (детальный экран, настройки). */
 export function SettingsButton({ onPress }: { onPress: () => void }) {
   return (
-    <IconButton onPress={onPress} label="Настройки">
-      <Gear width={12.472} height={13} />
-    </IconButton>
-  );
-}
-
-/** Лупа в стиле button_icon (в макете её нет). */
-export function SearchButton({ onPress, active }: { onPress: () => void; active?: boolean }) {
-  return (
-    <IconButton onPress={onPress} label={active ? 'Закрыть поиск' : 'Поиск'}>
-      <Svg width={12} height={12} viewBox="0 0 12 12">
-        {active ? (
-          <Path d="M2.5 2.5 9.5 9.5M9.5 2.5 2.5 9.5" stroke={colors.onDark} strokeWidth={1.8} strokeLinecap="round" />
-        ) : (
-          <>
-            <Circle cx={5} cy={5} r={3.6} stroke={colors.onDark} strokeWidth={1.8} fill="none" />
-            <Path d="M7.8 7.8 10.6 10.6" stroke={colors.onDark} strokeWidth={1.8} strokeLinecap="round" />
-          </>
-        )}
-      </Svg>
-    </IconButton>
+    <Pressable onPress={onPress} hitSlop={8} accessibilityLabel="Настройки" style={s.roundBtn}>
+      <GearIcon width={19.136} height={20} />
+    </Pressable>
   );
 }
 
 export function BackButton({ onPress }: { onPress: () => void }) {
   return (
-    <IconButton onPress={onPress} label="Назад">
-      <BackArrow width={10.6084} height={11} />
-    </IconButton>
+    <Pressable onPress={onPress} hitSlop={8} accessibilityLabel="Назад">
+      <BackButtonSvg width={38} height={38} />
+    </Pressable>
+  );
+}
+
+/** Шапка вложенных экранов: ← заголовок ⚙. */
+export function ScreenHeader({ title, onBack, right }: { title: string; onBack: () => void; right?: ReactNode }) {
+  return (
+    <View style={s.screenHeader}>
+      <BackButton onPress={onBack} />
+      <Text style={type.headerDate} numberOfLines={1}>
+        {title}
+      </Text>
+      {right ?? <View style={{ width: layout.headerButton }} />}
+    </View>
   );
 }
 
@@ -71,18 +105,25 @@ const STATUS_TEXT: Partial<Record<RecordingStatus, string>> = {
 };
 
 /** «улучшение..» + искра справа в строке мета. */
-export function StatusTag({ status }: { status: RecordingStatus }) {
+export function StatusTag({ status, size = 'list' }: { status: RecordingStatus; size?: 'list' | 'detail' }) {
   const text = STATUS_TEXT[status];
   if (!text) return null;
   return (
     <View style={s.status}>
-      <Text style={[type.meta, status === 'error' && { color: colors.danger }]}>{text}</Text>
+      <Text style={[size === 'list' ? type.listMeta : type.meta, status === 'error' && { color: colors.danger }]}>
+        {text}
+      </Text>
       {status !== 'error' ? <Spark width={10} height={10} /> : null}
     </View>
   );
 }
 
-/** Чёрная таблетка-кнопка для действий (в макете их нет — сделаны в стиле button_icon). */
+/** Кружок выбора в режиме «выбрано: N». */
+export function SelectMark({ on }: { on: boolean }) {
+  return on ? <CheckOn width={18} height={18} /> : <View style={s.selectOff} />;
+}
+
+/** Таблетка-кнопка для действий (в макете их нет — в стиле карточек). */
 export function Pill({
   title,
   onPress,
@@ -102,15 +143,12 @@ export function Pill({
       disabled={disabled}
       style={({ pressed }) => [
         s.pill,
-        variant === 'light' && s.pillLight,
-        variant === 'danger' && s.pillDanger,
-        (pressed || disabled) && { opacity: 0.5 },
+        variant === 'dark' && s.pillMain,
+        (pressed || disabled) && { opacity: 0.45 },
         style,
       ]}
     >
-      <Text style={[type.button, variant !== 'dark' && { color: variant === 'danger' ? colors.danger : colors.ink }]}>
-        {title}
-      </Text>
+      <Text style={[type.button, variant === 'danger' && { color: colors.danger }]}>{title}</Text>
     </Pressable>
   );
 }
@@ -120,30 +158,34 @@ export function SectionTitle({ children }: { children: ReactNode }) {
 }
 
 const s = StyleSheet.create({
-  frame: { flex: 1, backgroundColor: colors.frame, paddingHorizontal: layout.sheetInset, paddingTop: layout.sheetInset },
-  sheet: {
-    flex: 1,
-    backgroundColor: colors.sheet,
-    borderRadius: radius.sheet,
-    overflow: 'hidden',
-  },
-  iconBtn: {
-    width: layout.iconButton,
-    height: layout.iconButton,
+  screen: { flex: 1, backgroundColor: 'transparent' },
+  headerPill: {
+    height: layout.headerButton,
     borderRadius: radius.round,
-    backgroundColor: colors.frame,
+    backgroundColor: colors.card,
+    paddingHorizontal: 12,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.lg,
+  },
+  roundBtn: {
+    width: layout.headerButton,
+    height: layout.headerButton,
+    borderRadius: radius.round,
+    backgroundColor: colors.card,
     alignItems: 'center',
     justifyContent: 'center',
   },
+  screenHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: spacing.md },
   status: { flexDirection: 'row', alignItems: 'flex-end', gap: spacing.xxs },
+  selectOff: { width: 18, height: 18, borderRadius: 9, borderWidth: 1, borderColor: colors.onDark },
   pill: {
-    backgroundColor: colors.frame,
+    backgroundColor: colors.card,
     borderRadius: radius.round,
     paddingHorizontal: 14,
-    paddingVertical: 9,
+    paddingVertical: 10,
     alignItems: 'center',
   },
-  pillLight: { backgroundColor: colors.sheet, borderWidth: 1, borderColor: colors.inkSoft },
-  pillDanger: { backgroundColor: colors.sheet, borderWidth: 1, borderColor: colors.danger },
+  pillMain: { backgroundColor: 'rgba(255,255,255,0.18)' },
   section: { ...type.section, fontFamily: fonts.semibold, marginTop: spacing.xl, marginBottom: spacing.sm },
 });

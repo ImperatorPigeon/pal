@@ -11,6 +11,7 @@ import {
 } from 'expo-audio';
 import { ExpoSpeechRecognitionModule } from 'expo-speech-recognition';
 import { activateKeepAwakeAsync, deactivateKeepAwake } from 'expo-keep-awake';
+import { File } from 'expo-file-system';
 import { createRecording } from '../data/recordings';
 import { persistRecording } from './files';
 import { processQueue } from './transcribe';
@@ -30,6 +31,8 @@ type RecorderApi = {
   pause: () => void;
   resume: () => void;
   stop: () => Promise<void>;
+  /** остановить и выбросить запись, ничего не сохраняя */
+  discard: () => Promise<void>;
   markMoment: () => void;
 };
 
@@ -149,6 +152,31 @@ export function RecorderProvider({ children }: { children: ReactNode }) {
     }
   }, [phase, recorder, moments]);
 
+  const discard = useCallback(async () => {
+    if (phase !== 'recording' && phase !== 'paused') return;
+    setPhase('saving');
+    try {
+      await recorder.stop();
+      await setAudioModeAsync({ allowsRecording: false, playsInSilentMode: true, allowsBackgroundRecording: false });
+      const uri = recorder.uri;
+      if (uri) {
+        try {
+          new File(uri).delete();
+        } catch {
+          // временный файл — iOS всё равно уберёт
+        }
+      }
+      void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning);
+    } catch (e) {
+      setError(`не удалось остановить: ${e instanceof Error ? e.message : String(e)}`);
+    } finally {
+      deactivateKeepAwake('recording');
+      setPhase('idle');
+      setMoments([]);
+      setLevels(Array(WAVE_BARS).fill(0));
+    }
+  }, [phase, recorder]);
+
   const api: RecorderApi = {
     phase,
     elapsedMs,
@@ -161,6 +189,7 @@ export function RecorderProvider({ children }: { children: ReactNode }) {
     pause,
     resume,
     stop,
+    discard,
     markMoment,
   };
   return <Ctx.Provider value={api}>{children}</Ctx.Provider>;

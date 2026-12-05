@@ -1,15 +1,15 @@
 import { StyleSheet, View } from 'react-native';
 import { colors } from '../theme';
 
-// Высоты полосок из макета (вектор «Голосовая волна», 33 полоски, шаг 6.35, толщина 4).
-const DESIGN_HEIGHTS = [
-  12.5, 20.6, 29.6, 18.8, 34.9, 43, 27.8, 15.2, 22.4, 10.75, 6.3, 9.85, 17.9, 26.9, 17, 32.25, 39.4, 24.2, 14.3,
-  7.2, 4.5, 8.1, 16.1, 25.1, 36.7, 28.7, 19.7, 31.35, 21.5, 11.65, 17, 9.85, 6.3,
+// Высоты 33 полосок из вектора «Голосовая волна» (макет записи: 331×70, толщина 5).
+const DESIGN = [
+  20.4, 33.5, 48.1, 30.6, 56.9, 70, 45.2, 25.1, 36.5, 17.5, 10.2, 16, 29.2, 43.8, 27.7, 52.5, 64.2, 39.4, 23.3,
+  11.7, 7.3, 13.1, 26.3, 40.8, 59.8, 46.7, 32.1, 51, 35, 19, 27.7, 16, 10.2,
 ];
-export const BAR_COUNT = DESIGN_HEIGHTS.length;
-const BAR_W = 4;
-const GAP = 2.35;
-const MAX = 43;
+export const BAR_COUNT = DESIGN.length;
+const BAR_W = 5;
+const WIDTH = 331;
+const MAX = 70;
 
 type Props = {
   /** null — статичная волна из макета; массив 0..1 — живая громкость */
@@ -21,9 +21,11 @@ type Props = {
 export function Waveform({ levels, dim, color = colors.onDark }: Props) {
   return (
     <View style={[s.row, dim && s.dim]}>
-      {DESIGN_HEIGHTS.map((h, i) => {
-        const height = levels ? 0 + Math.max(0, Math.min(1, levels[i] ?? 0)) * MAX : h;
-        return <View key={i} style={[s.bar, { height: height + BAR_W, backgroundColor: color }]} />;
+      {DESIGN.map((h, i) => {
+        // живая волна: минимум — точка, максимум — высота полоски из макета × 1.25
+        const v = levels ? Math.max(0, Math.min(1, levels[i] ?? 0)) : 1;
+        const height = levels ? Math.min(MAX, BAR_W + v * Math.max(h * 1.25, 20)) : h;
+        return <View key={i} style={[s.bar, { height, backgroundColor: color }]} />;
       })}
     </View>
   );
@@ -31,8 +33,9 @@ export function Waveform({ levels, dim, color = colors.onDark }: Props) {
 
 const s = StyleSheet.create({
   row: {
-    width: BAR_COUNT * BAR_W + (BAR_COUNT - 1) * GAP,
-    height: MAX + BAR_W,
+    width: WIDTH,
+    maxWidth: '100%',
+    height: MAX,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',

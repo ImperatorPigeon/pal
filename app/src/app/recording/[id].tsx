@@ -1,5 +1,5 @@
-// Экран «Запись детально» (макет iPhone 13 & 14 - 2):
-// мета → заголовок → пункты → цитата → плеер → длительность → транскрипт → действия.
+// Экран «Запись детально» (макет «iPhone 13 & 14 - 4»):
+// карточка сути (дата → заголовок → пункты → цитата) → плеер → «Полная расшифровка» → действия.
 import { useEffect, useState } from 'react';
 import { Alert, KeyboardAvoidingView, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
@@ -21,8 +21,8 @@ import {
 } from '../../data/recordings';
 import { buildSummaryText, shareText } from '../../lib/claude';
 import { reprocessOnLaptop, useLaptop } from '../../sync/sync';
-import { durationHuman, longDate, shortDate } from '../../lib/format';
-import { colors, layout, spacing, type } from '../../theme';
+import { longDate, shortDate } from '../../lib/format';
+import { colors, layout, radius, spacing, type } from '../../theme';
 
 export default function RecordingScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -142,14 +142,15 @@ export default function RecordingScreen() {
         <ScrollView contentContainerStyle={s.pad} keyboardShouldPersistTaps="handled">
           <View style={s.header}>
             <BackButton onPress={() => router.back()} />
-            <Text style={type.headerDate}>{longDate(rec.createdAt)}</Text>
+            <Text style={type.headerDate}>{longDate(rec.createdAt).toLowerCase()}</Text>
             <SettingsButton onPress={() => router.push('/settings')} />
           </View>
 
-          <View style={s.block}>
+          {/* суть: дата → заголовок → пункты → цитата */}
+          <View style={[s.card, s.cardTall]}>
             <View style={s.metaRow}>
               <Text style={type.meta}>{shortDate(rec.createdAt)}</Text>
-              <StatusTag status={rec.status} />
+              <StatusTag status={rec.status} size="detail" />
             </View>
             {editing ? (
               <TextInput
@@ -159,6 +160,7 @@ export default function RecordingScreen() {
                 multiline
                 blurOnSubmit
                 returnKeyType="done"
+                selectionColor={colors.accent}
               />
             ) : (
               <Text style={type.cardTitle} selectable>
@@ -179,15 +181,16 @@ export default function RecordingScreen() {
 
           <Player uri={audioUri(rec.audioFile)} durationSec={rec.durationSec} moments={rec.moments} />
 
-          <View style={s.block}>
+          {/* полный текст */}
+          <View style={[s.card, s.cardTall]}>
             <View style={s.metaRow}>
-              <Text style={type.meta}>{durationHuman(rec.durationSec)}</Text>
-              {edited && !editing ? (
-                <Text style={[type.meta, s.link]} onPress={() => revertTranscriptEdit(rec.id)}>
-                  правлено · вернуть как сказано
-                </Text>
-              ) : null}
+              <Text style={type.cardTitle}>Полная расшифровка</Text>
             </View>
+            {edited && !editing ? (
+              <Text style={[type.meta, s.link]} onPress={() => revertTranscriptEdit(rec.id)}>
+                правлено · вернуть как сказано
+              </Text>
+            ) : null}
 
             {rec.status === 'error' ? (
               <View style={{ gap: spacing.sm, alignItems: 'flex-start' }}>
@@ -206,6 +209,7 @@ export default function RecordingScreen() {
                 multiline
                 scrollEnabled={false}
                 style={[type.body, s.input, s.editable]}
+                selectionColor={colors.accent}
               />
             ) : text ? (
               <Text style={type.body} selectable>
@@ -226,21 +230,26 @@ export default function RecordingScreen() {
               <Pill title="отмена" variant="light" onPress={cancelEdit} />
             </View>
           ) : (
-          <View style={s.actions}>
-            <Pill title="редактировать" variant="light" onPress={startEdit} disabled={busy} />
-            <Pill title="в Claude" onPress={sendToClaude} disabled={!text} />
-            <Pill title="копировать" variant="light" onPress={copy} disabled={!text} />
-            <Pill title="распознать заново" variant="light" onPress={rerun} disabled={busy || rec.sourceDevice === 'laptop'} />
-            {laptop.status !== 'unpaired' ? (
+            <View style={s.actions}>
+              <Pill title="редактировать" variant="light" onPress={startEdit} disabled={busy} />
+              <Pill title="в Claude" onPress={sendToClaude} disabled={!text} />
+              <Pill title="копировать" variant="light" onPress={copy} disabled={!text} />
               <Pill
-                title="на ноуте"
+                title="распознать заново"
                 variant="light"
-                onPress={onLaptop}
-                disabled={busy || laptopBusy || laptop.status !== 'online' || !rec.audioFile}
+                onPress={rerun}
+                disabled={busy || rec.sourceDevice === 'laptop'}
               />
-            ) : null}
-            <Pill title="удалить" variant="danger" onPress={remove} />
-          </View>
+              {laptop.status !== 'unpaired' ? (
+                <Pill
+                  title="на ноуте"
+                  variant="light"
+                  onPress={onLaptop}
+                  disabled={busy || laptopBusy || laptop.status !== 'online' || !rec.audioFile}
+                />
+              ) : null}
+              <Pill title="удалить" variant="danger" onPress={remove} />
+            </View>
           )}
           {toast ? <Text style={[type.meta, s.toast]}>{toast}</Text> : null}
         </ScrollView>
@@ -250,14 +259,21 @@ export default function RecordingScreen() {
 }
 
 const s = StyleSheet.create({
-  pad: { paddingHorizontal: layout.sheetPadX, paddingBottom: layout.sheetPadBottom, gap: spacing.xl },
+  pad: { paddingHorizontal: layout.screenPadX, paddingBottom: layout.navBand + spacing.lg, gap: spacing.xl },
   header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-  block: { gap: spacing.md },
+  card: {
+    backgroundColor: colors.card,
+    borderRadius: radius.card,
+    paddingHorizontal: layout.cardPadX,
+    paddingVertical: spacing.lg,
+    gap: spacing.md,
+  },
+  cardTall: { paddingVertical: 20 },
   metaRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-end' },
   input: { padding: 0, margin: 0, textAlignVertical: 'top' },
   // в режиме правки поле видно: тонкая рамка
   editable: { borderWidth: 1, borderColor: colors.line, borderRadius: 8, padding: spacing.sm },
-  link: { textDecorationLine: 'underline' },
+  link: { textDecorationLine: 'underline', color: colors.muted },
   actions: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm },
   selfStart: { alignSelf: 'flex-start' },
   toast: { textAlign: 'center', color: colors.muted },

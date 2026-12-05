@@ -17,6 +17,7 @@ import {
 import { RecorderProvider, useRecorder } from '../audio/recorder';
 import { recoverQueue } from '../audio/transcribe';
 import { RecorderBar } from '../components/RecorderBar';
+import { Background } from '../components/ui';
 import { getDb } from '../data/db';
 import { colors } from '../theme';
 
@@ -108,14 +109,13 @@ export default function RootLayout() {
   return (
     <SafeAreaProvider>
       <RecorderProvider>
-        <StatusBar style="dark" />
+        <StatusBar style="light" />
         <OpenNewRecording />
         <SyncDriver />
         <OpenFromNotification />
         <View style={s.root}>
-          <View style={s.screens}>
-            <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.frame } }} />
-          </View>
+          <Background />
+          <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: 'transparent' } }} />
           <RecorderBar />
         </View>
       </RecorderProvider>
@@ -125,6 +125,5 @@ export default function RootLayout() {
 
 const s = StyleSheet.create({
   root: { flex: 1, backgroundColor: colors.frame },
-  screens: { flex: 1 },
   center: { flex: 1, backgroundColor: colors.frame, alignItems: 'center', justifyContent: 'center' },
 });
