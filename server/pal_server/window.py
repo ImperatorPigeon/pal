@@ -190,6 +190,9 @@ def main() -> None:
         if ctypes.windll.kernel32.GetLastError() == 183:
             return
 
+    from .icon import apply_to_window, set_app_id
+
+    set_app_id()
     cfg = load_config()
     base = f"http://127.0.0.1:{cfg.port}"
     if not ensure_server(base):
@@ -213,6 +216,7 @@ def main() -> None:
         background_color="#000000",
         text_select=True,
     )
+    rec._win.events.shown += lambda: apply_to_window(rec._win)
     webview.start(private_mode=False, storage_path=str(Path(LOG_PATH).parent / "webview"))
 
 

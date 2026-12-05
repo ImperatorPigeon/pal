@@ -79,7 +79,12 @@ class Server:
         threading.Thread(target=self._watch_tailscale, name="pal-tailscale", daemon=True).start()
         threading.Thread(target=self._watch_lan, name="pal-lan", daemon=True).start()
         if os.name == "nt":
+            from .config import python_gui_exe
+            from .icon import ensure_start_menu_shortcut
             from .power import PowerKeeper
+
+            threading.Thread(target=ensure_start_menu_shortcut, args=(python_gui_exe(), str(RUN_SCRIPT)),
+                             daemon=True).start()
 
             self.power = PowerKeeper(self.cfg, self.worker.busy)
             self.power.start()
@@ -166,20 +171,12 @@ def open_window(*_args) -> None:
 
 def run_tray(srv: Server) -> None:
     import pystray
-    from PIL import Image, ImageDraw
 
     from .hotkey import trigger_bar
 
-    def make_icon(busy: bool) -> Image.Image:
-        img = Image.new("RGBA", (64, 64), (0, 0, 0, 0))
-        d = ImageDraw.Draw(img)
-        d.rounded_rectangle((0, 0, 63, 63), radius=14, fill=(0, 0, 0, 255))
-        d.ellipse((10, 10, 54, 54), fill=(242, 121, 206, 255) if not busy else (255, 255, 255, 255))
-        d.rounded_rectangle((24, 26, 29, 34), radius=2, fill=(255, 255, 255, 255) if not busy else (0, 0, 0, 255))
-        d.rounded_rectangle((34, 26, 39, 34), radius=2, fill=(255, 255, 255, 255) if not busy else (0, 0, 0, 255))
-        return img
+    from .icon import tray_image
 
-    idle_img, busy_img = make_icon(False), make_icon(True)
+    idle_img, busy_img = tray_image(False), tray_image(True)
 
     def status_text(_=None) -> str:
         return f"Tailscale: {srv.ts_ip}" if srv.ts_ip else "Tailscale: не найден"

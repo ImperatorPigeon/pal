@@ -42,7 +42,10 @@ def main() -> None:
         return
 
     from .config import LOG_PATH, load_config
+    from .icon import apply_to_window, set_app_id
     from .window import Recorder, ensure_server
+
+    set_app_id()
 
     logging.basicConfig(
         level=logging.INFO,
@@ -110,6 +113,7 @@ def main() -> None:
             win.show()
             time.sleep(0.05)
             _shape()
+            apply_to_window(win)
             form.Invoke(_action(lambda: setattr(form, "Opacity", 1.0)))
         except Exception:  # noqa: BLE001
             log.exception("бар: форма окна")
