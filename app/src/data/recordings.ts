@@ -329,6 +329,12 @@ export async function markSynced(id: string, sentUpdatedAt: number): Promise<voi
   await db.runAsync('UPDATE recordings SET uploaded = 1 WHERE id = ?', id);
 }
 
+/** Запись уже лежит на ноуте (аудио отправлено). */
+export async function isUploaded(id: string): Promise<boolean> {
+  const row = await getRow(id);
+  return !!row?.uploaded;
+}
+
 /** Применить запись, пришедшую с ноута. */
 export async function applyRemote(remote: Wire): Promise<void> {
   const db = await getDb();

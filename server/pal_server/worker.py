@@ -13,6 +13,7 @@ from pathlib import Path
 
 from .config import AUDIO_DIR, INBOX_DIR, Config
 from .extract import backfill, refresh_extras
+from .llm import LlmWorker
 from .store import Store, now_ms
 
 log = logging.getLogger("pal.worker")
@@ -49,6 +50,7 @@ class Worker:
         self.device = "cpu"
         self._model = None
         self._wake = threading.Event()
+        self.llm = LlmWorker(store, cfg.llm_model)
         ensure_ffmpeg()
 
     # --- публичное ---
@@ -56,6 +58,8 @@ class Worker:
         threading.Thread(target=self._backfill, name="pal-extras", daemon=True).start()
         threading.Thread(target=self._loop, name="pal-worker", daemon=True).start()
         threading.Thread(target=self._inbox_loop, name="pal-inbox", daemon=True).start()
+        if self.cfg.llm_model:
+            self.llm.start()
 
     def _backfill(self) -> None:
         try:
@@ -128,6 +132,7 @@ class Worker:
             processed = {**(rec.get("processedBy") or {}), "transcript": "gigaam"}
             self.store.update_auto(rid, transcriptRaw=text, segments=segs, status="done", processedBy=processed)
             refresh_extras(self.store, rid)  # заголовок, пункты, цитата — сразу, без ИИ
+            self.llm.kick()  # а потом ИИ сделает их лучше
             self.history.appendleft(
                 f"{time.strftime('%H:%M')} {rec.get('durationSec', 0):.0f} с → {took:.1f} с: {text[:40]}…"
             )

@@ -70,6 +70,7 @@ def create_app(store: Store, worker: Worker, cfg: Config, pairing_url: callable)
             merged = store.get(rid)
         if merged and merged.get("status") == "queued_laptop":
             worker.kick()
+        worker.llm.kick()
         return {"recording": merged, "now": now_ms()}
 
     @app.get("/recordings", dependencies=[Depends(auth)])
@@ -103,6 +104,7 @@ def create_app(store: Store, worker: Worker, cfg: Config, pairing_url: callable)
             if name:
                 (AUDIO_DIR / name).unlink(missing_ok=True)
                 store.set_audio_file(rid, None)
+        worker.llm.kick()
         return {"recording": store.get(rid), "now": now_ms()}
 
     @app.post("/recordings/{rid}/reprocess", dependencies=[Depends(auth)])

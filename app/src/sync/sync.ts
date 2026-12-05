@@ -6,6 +6,7 @@ import { audioDir, audioUri } from '../audio/files';
 import { applyRemoteWords, listWordsForSync } from '../data/dictionary';
 import {
   applyRemote,
+  listByStatus,
   listDirty,
   listMissingAudio,
   markSynced,
@@ -160,6 +161,34 @@ async function doSync(): Promise<void> {
   });
 
   setInfo(errors.length ? { error: errors[0] } : { lastSync: Date.now(), error: null });
+
+  // Пока ПК распознаёт наши записи — заглядываем почаще, чтобы текст появился сам.
+  const waiting = await listByStatus(['queued_laptop', 'processing_laptop']).catch(() => []);
+  if (waiting.length && !pollTimer) {
+    pollTimer = setTimeout(() => {
+      pollTimer = null;
+      void syncNow();
+    }, 5000);
+  }
+}
+
+let pollTimer: ReturnType<typeof setTimeout> | null = null;
+
+/** ПК на связи и аудио можно отправить прямо сейчас (с учётом «только по Wi-Fi»). */
+export async function laptopReady(): Promise<boolean> {
+  const c = await conn();
+  if (!c) return false;
+  const { wifiOnly } = await getSettings();
+  if (wifiOnly) {
+    const net = await Network.getNetworkStateAsync().catch(() => null);
+    if (net?.type !== Network.NetworkStateType.WIFI) return false;
+  }
+  try {
+    const health = await call<{ version?: string }>(c, '/health', {}, 3000);
+    return !!health.version;
+  } catch {
+    return false;
+  }
 }
 
 /** «Перераспознать на ноуте»: сначала отправляем запись (с аудио), потом просим GigaAM. */

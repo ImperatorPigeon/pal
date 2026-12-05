@@ -28,6 +28,8 @@ class Config:
     bind_override: str = ""
     # глобальная горячая клавиша бара записи (меняется в окне pal → настройки)
     hotkey: str = "ctrl+shift+space"
+    # локальный ИИ (Ollama) для заголовка, саммари и цитат; пусто — выключен
+    llm_model: str = "qwen3:8b"
 
 
 def load_config() -> Config:

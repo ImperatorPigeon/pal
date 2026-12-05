@@ -117,7 +117,7 @@ export function ScreenHeader({ title, onBack, right }: { title: string; onBack: 
 const STATUS_TEXT: Partial<Record<RecordingStatus, string>> = {
   recorded: 'в очереди..',
   transcribing: 'распознаю..',
-  queued_laptop: 'ждёт ноут..',
+  queued_laptop: 'ждёт ПК..',
   processing_laptop: 'улучшение..',
   error: 'ошибка',
 };

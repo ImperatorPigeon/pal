@@ -23,7 +23,7 @@ function durationHuman(sec) {
 const timerHms = (ms) => { const s = Math.floor(ms / 1000); return `${pad(Math.floor(s / 3600))}:${pad(Math.floor(s / 60) % 60)}:${pad(s % 60)}`; };
 const timerMs = (sec) => { const s = Math.floor(sec || 0); return `${pad(Math.floor(s / 60))}:${pad(s % 60)}`; };
 
-const STATUS = { recorded: 'в очереди..', transcribing: 'распознаю..', queued_laptop: 'ждёт ноут..', processing_laptop: 'улучшение..', error: 'ошибка' };
+const STATUS = { recorded: 'в очереди..', transcribing: 'распознаю..', queued_laptop: 'ждёт ПК..', processing_laptop: 'улучшение..', error: 'ошибка' };
 const textOf = (r) => (r.transcriptEdited ?? r.transcriptRaw ?? '');
 const titleOf = (r) => r.title || `Запись ${clock(r.createdAt)}`;
 const statusHtml = (r) => {
@@ -227,32 +227,39 @@ function setupPlayer(r) {
 async function renderSettings() {
   let st = {};
   let hk = { hotkey: '', error: null };
-  try { [st, hk] = await Promise.all([api('/status'), api('/hotkey')]); } catch { /* сервер перезапускается */ }
+  let ai = {};
+  try { [st, hk, ai] = await Promise.all([api('/status'), api('/hotkey'), api('/llm')]); } catch { /* сервер перезапускается */ }
   $('#screen').innerHTML = `<div class="settings">
     <div class="header" style="margin-bottom:8px">
       <button data-act="back">${icon('back-button', 38, 38)}</button>
       <div class="header-date">настройки</div>
       <span style="width:38px"></span>
     </div>
+    <div class="sec">Телефон</div>
     <div class="block">
-      <div class="h18">Телефон</div>
       <div class="row"><div>Tailscale<div class="hint">${st.pairingUrl ? esc(st.pairingUrl) : 'не найден — запусти Tailscale'}</div></div>
         <button class="btn" data-act="qr">QR для телефона</button></div>
-      <div class="small">Записи с ноута уходят на телефон, а с телефона — сюда, сами, когда оба в сети.</div>
+      <div class="small">Записи с ПК уходят на телефон, а с телефона — сюда, сами, когда оба в сети. Пока ПК на связи, записи с телефона распознаёт ПК.</div>
     </div>
+    <div class="sec">Распознавание на ПК</div>
     <div class="block">
-      <div class="h18">Распознавание на ноуте</div>
       <div class="row"><div>Модель<div class="hint">${esc(st.model || '—')} · ${esc((st.device || 'cpu').toUpperCase())}</div></div></div>
       <div class="row"><div>Очередь<div class="hint">${st.queue ?? '—'}${st.processing ? ' · сейчас распознаю' : ''}</div></div></div>
       ${(st.history || []).length ? `<div class="small">${st.history.map(esc).join('<br>')}</div>` : ''}
     </div>
+    <div class="sec">ИИ на ПК</div>
     <div class="block">
-      <div class="h18">Быстрая запись</div>
+      <div class="row"><div>Модель<div class="hint">${esc(ai.model || 'выключен')} · Ollama, только на этом ПК</div></div>
+        <div class="hint">${esc(ai.state || '—')}</div></div>
+      <div class="small">Пишет заголовок, саммари (пункты) и выбирает цитату для каждой записи, с телефона тоже. То, что правила руками, не трогает.</div>
+    </div>
+    <div class="sec">Быстрая запись</div>
+    <div class="block">
       <div class="row"><div>Из любого окна<div class="hint" id="hk-hint">${hk.error ? esc(hk.error) : 'сверху появится бар, запись начнётся сразу · ещё раз — сохранить'}</div></div>
         <button class="btn" data-act="hotkey" id="hk-btn">${esc(hotkeyLabel(hk.hotkey) || '—')}</button></div>
     </div>
+    <div class="sec">Горячие клавиши</div>
     <div class="block">
-      <div class="h18">Горячие клавиши</div>
       <div class="small">Пробел — начать запись · во время записи: пробел — пауза, Enter — сохранить, M — момент, Esc — выбросить<br>
       Ctrl+F — поиск · Esc — назад · долгое нажатие или Ctrl+клик по карточке — выбрать несколько</div>
     </div>
@@ -406,7 +413,7 @@ document.addEventListener('click', async (e) => {
       case 'copy': return copyText(textOf(r));
       case 'reprocess':
         await api(`/recordings/${r.id}/reprocess`, { method: 'POST' });
-        toast('распознаю на ноуте');
+        toast('распознаю на ПК');
         return refresh();
       case 'delete':
         if (!confirm('Удалить запись? Аудио и текст удалятся и с телефона.')) return;

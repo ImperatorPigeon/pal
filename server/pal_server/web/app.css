@@ -108,7 +108,8 @@ textarea.editable { min-height: 160px; }
 .btn:disabled { opacity: 0.45; cursor: default; filter: none; }
 
 /* --- настройки --- */
-.settings { display: flex; flex-direction: column; gap: 16px; }
+.settings { display: flex; flex-direction: column; gap: 8px; }
+.settings .sec { font-weight: 600; font-size: 16px; margin: 16px 0 4px; }
 .row { display: flex; justify-content: space-between; align-items: center; gap: 12px; font-size: 14px; }
 .row .hint { color: var(--muted); font-size: 12px; margin-top: 4px; }
 .small { font-size: 12px; color: var(--muted); line-height: 16px; }

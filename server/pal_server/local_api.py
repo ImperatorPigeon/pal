@@ -130,7 +130,12 @@ def register_local(app: FastAPI, store: Store, worker: Worker, cfg: Config, stat
                 store.set_audio_file(rid, None)
         elif "transcriptEdited" in body or body.get("revertTranscript"):
             refresh_extras(store, rid)  # пункты и цитата — по исправленному тексту
+            worker.llm.kick()  # ИИ перепишет заголовок и саммари по новому тексту
         return store.get(rid)
+
+    @app.get("/local/api/llm", dependencies=dep)
+    def llm_status():
+        return {"model": cfg.llm_model, "state": worker.llm.state, "current": worker.llm.current}
 
     # --- горячая клавиша бара записи ---
     @app.get("/local/api/hotkey", dependencies=dep)

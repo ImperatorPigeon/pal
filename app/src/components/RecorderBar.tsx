@@ -5,6 +5,7 @@
 import { useEffect, useState } from 'react';
 import { Alert, Linking, Pressable, StyleSheet, Text, View } from 'react-native';
 import { BlurView } from 'expo-blur';
+import Animated, { Easing, FadeIn, FadeOut, useAnimatedProps, useSharedValue, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Glass } from './Glass';
 import { GlowBlobs } from './GlowBlobs';
@@ -27,7 +28,7 @@ export function RecorderBar() {
 
   if (!active) {
     return (
-      <View pointerEvents="box-none" style={[s.band, { paddingBottom: bottom }]}>
+      <Animated.View entering={FadeIn.duration(260)} pointerEvents="box-none" style={[s.band, { paddingBottom: bottom }]}>
         <BlurView intensity={12} tint="dark" style={StyleSheet.absoluteFill} />
         {r.permissionDenied ? (
           <Pressable onPress={() => Linking.openSettings()}>
@@ -41,15 +42,24 @@ export function RecorderBar() {
             <MicButton width={layout.micButton} height={layout.micButton} />
           </GlassCircle>
         </Pressable>
-      </View>
+      </Animated.View>
     );
   }
 
   return <RecordingOverlay bottom={bottom} />;
 }
 
+// Размытие нарастает плавно (сила блюра 0 → 30), а не включается рывком.
+const AnimatedBlur = Animated.createAnimatedComponent(BlurView);
+const BLUR = 30;
+
 function RecordingOverlay({ bottom }: { bottom: number }) {
   const r = useRecorder();
+  const blur = useSharedValue(0);
+  useEffect(() => {
+    blur.value = withTiming(BLUR, { duration: 420, easing: Easing.out(Easing.cubic) });
+  }, [blur]);
+  const blurProps = useAnimatedProps(() => ({ intensity: blur.value }));
   const [flash, setFlash] = useState(false);
   const [blink, setBlink] = useState(true);
   const recording = r.phase === 'recording';
@@ -81,12 +91,14 @@ function RecordingOverlay({ bottom }: { bottom: number }) {
   const level = recording ? levels.slice(-4).reduce((a, b) => a + b, 0) / 4 : 0;
 
   return (
-    <View style={StyleSheet.absoluteFill}>
-      <BlurView intensity={30} tint="dark" style={StyleSheet.absoluteFill} />
-      <View style={[StyleSheet.absoluteFill, { backgroundColor: 'rgba(0,0,0,0.1)' }]} />
-      <GlowBlobs running={recording} level={level} />
+    <Animated.View style={StyleSheet.absoluteFill} exiting={FadeOut.duration(260)}>
+      <AnimatedBlur tint="dark" style={StyleSheet.absoluteFill} animatedProps={blurProps} />
+      <Animated.View entering={FadeIn.duration(420)} style={StyleSheet.absoluteFill}>
+        <View style={[StyleSheet.absoluteFill, { backgroundColor: 'rgba(0,0,0,0.1)' }]} />
+        <GlowBlobs running={recording} level={level} />
+      </Animated.View>
 
-      <View style={[s.overlayContent, { paddingBottom: bottom }]}>
+      <Animated.View entering={FadeIn.delay(120).duration(320)} style={[s.overlayContent, { paddingBottom: bottom }]}>
         <Pressable onPress={onMoment} accessibilityLabel="Отметить момент" style={s.waveBlock}>
           <Waveform levels={levels} color={flash ? colors.accent : colors.onDark} />
           <View style={s.timerRow}>
@@ -126,8 +138,8 @@ function RecordingOverlay({ bottom }: { bottom: number }) {
             </GlassCircle>
           </Pressable>
         </View>
-      </View>
-    </View>
+      </Animated.View>
+    </Animated.View>
   );
 }
 

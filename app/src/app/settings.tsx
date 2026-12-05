@@ -6,12 +6,25 @@ import { ExpoSpeechRecognitionModule } from 'expo-speech-recognition';
 import { audioDirSizeBytes } from '../audio/files';
 import { askNotifyPermission } from '../lib/notify';
 import { LOCALE } from '../audio/transcribe';
+import { Glass } from '../components/Glass';
 import { BackButton, Pill, SectionTitle, Sheet } from '../components/ui';
 import { useLiveQuery } from '../data/hooks';
 import { DEFAULT_SETTINGS, getSettings, setSetting, type Settings } from '../data/settings';
 import { clock } from '../lib/format';
 import { syncNow, unpairLaptop, useLaptop, type LaptopStatus } from '../sync/sync';
-import { colors, fonts, layout, spacing, type } from '../theme';
+import { colors, fonts, layout, radius, spacing, type } from '../theme';
+
+/** Раздел настроек — карточка со стеклом, как карточки записей. */
+function Group({ title, children }: { title: string; children: React.ReactNode }) {
+  return (
+    <View>
+      <SectionTitle>{title}</SectionTitle>
+      <Glass radius={radius.card} tint={colors.card} style={s.group}>
+        {children}
+      </Glass>
+    </View>
+  );
+}
 
 function Row({ label, hint, children }: { label: string; hint?: string; children: React.ReactNode }) {
   return (
@@ -58,7 +71,7 @@ export default function SettingsScreen() {
     (laptop.status === 'online'
       ? `очередь: ${laptop.queue}${laptop.lastSync ? ` · синк в ${clock(laptop.lastSync)}` : ''}`
       : laptop.status === 'offline'
-        ? 'записи копятся и уйдут, когда ноут появится'
+        ? 'записи копятся и уйдут, когда ПК появится; распознаёт телефон'
         : undefined);
   const [diag, setDiag] = useState<string[]>([]);
   const [sizeMb, setSizeMb] = useState<number | null>(null);
@@ -96,7 +109,7 @@ export default function SettingsScreen() {
           <View style={{ width: layout.headerButton }} />
         </View>
 
-        <SectionTitle>Распознавание</SectionTitle>
+        <Group title="Распознавание">
         <Row label="Язык" hint="пока только русский">
           <Text style={type.body}>{LOCALE}</Text>
         </Row>
@@ -113,22 +126,22 @@ export default function SettingsScreen() {
             onValueChange={async (v) => setSetting('notifyTextReady', v ? await askNotifyPermission() : false)}
           />
         </Row>
+        </Group>
 
-        <SectionTitle>Claude</SectionTitle>
+        <Group title="Claude">
         <Row label="Подставлять словарик" hint="вместо {словарик} в шаблоне">
           <Switch value={settings.dictionaryInPrompt} onValueChange={(v) => setSetting('dictionaryInPrompt', v)} />
         </Row>
-        <View style={{ gap: spacing.lg, marginTop: spacing.sm }}>
           <TemplateEditor k="templateSummary" label="Шаблон «саммари» (кнопка «в Claude»)" />
-          <TemplateEditor k="templateReflection" label="Шаблон «рефлексия за период» (фаза 6)" />
-        </View>
+          <TemplateEditor k="templateReflection" label="Шаблон «рефлексия за период»" />
+        </Group>
 
-        <SectionTitle>Ноут</SectionTitle>
-        <Row label="Статус" hint={laptopHint}>
+        <Group title="ПК">
+        <Row label="Статус" hint={laptop.status === 'online' && !laptop.error ? `новые записи распознаёт ПК · ${laptopHint}` : laptopHint}>
           <Text style={type.body}>{LAPTOP_STATUS[laptop.status]}</Text>
         </Row>
         {laptop.status === 'unpaired' ? (
-          <Row label="Подключить" hint="трей pal на ноуте → «QR для телефона»">
+          <Row label="Подключить" hint="значок pal у часов на ПК → «QR для телефона»">
             <Pill title="сканировать QR" onPress={() => router.push('/pair')} />
           </Row>
         ) : (
@@ -139,23 +152,26 @@ export default function SettingsScreen() {
             <Row label="Аудио только по Wi-Fi" hint="текст и правки уходят всегда">
               <Switch value={settings.wifiOnly} onValueChange={(v) => setSetting('wifiOnly', v)} />
             </Row>
-            <Row label="Отвязать ноут">
+            <Row label="Отвязать ПК">
               <Pill title="отвязать" variant="danger" onPress={() => void unpairLaptop()} />
             </Row>
           </>
         )}
+        </Group>
 
-        <SectionTitle>Хранение</SectionTitle>
+        <Group title="Хранение">
         <Row label="Аудио занимает" hint="удаление по сроку — позже">
           <Text style={type.body}>{sizeMb === null ? '—' : `${sizeMb.toFixed(1)} МБ`}</Text>
         </Row>
+        </Group>
 
-        <SectionTitle>Диагностика</SectionTitle>
+        <Group title="Диагностика">
         {diag.map((l) => (
           <Text key={l} style={[type.meta, s.mono]}>
             {l}
           </Text>
         ))}
+        </Group>
       </ScrollView>
     </Sheet>
   );
@@ -163,22 +179,19 @@ export default function SettingsScreen() {
 
 const s = StyleSheet.create({
   pad: { paddingHorizontal: layout.screenPadX, paddingBottom: layout.navBand },
+  group: { paddingHorizontal: layout.cardPadX, paddingVertical: spacing.lg, gap: spacing.lg },
   header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   row: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: spacing.md,
-    borderTopWidth: 1,
-    borderTopColor: colors.ink,
-    paddingVertical: spacing.md,
   },
   template: {
     fontFamily: fonts.regular,
     fontSize: 14,
     color: colors.ink,
-    borderWidth: 1,
-    borderColor: colors.inkSoft,
-    borderRadius: 8,
+    backgroundColor: 'rgba(255,255,255,0.06)',
+    borderRadius: 12,
     padding: spacing.md,
     minHeight: 90,
     textAlignVertical: 'top',

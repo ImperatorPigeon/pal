@@ -2,10 +2,11 @@
 import { useState } from 'react';
 import { FlatList, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { router } from 'expo-router';
+import { Glass } from '../components/Glass';
 import { BackButton, Pill, Sheet } from '../components/ui';
 import { addWord, listWords, removeWord } from '../data/dictionary';
 import { useLiveQuery } from '../data/hooks';
-import { colors, fonts, layout, spacing, type } from '../theme';
+import { colors, fonts, layout, radius, spacing, type } from '../theme';
 
 export default function DictionaryScreen() {
   const { data: words } = useLiveQuery(listWords, [], []);
@@ -30,6 +31,7 @@ export default function DictionaryScreen() {
               <View style={{ width: layout.headerButton }} />
             </View>
             <View style={s.addRow}>
+              <Glass radius={22} tint={colors.card} style={s.inputWrap}>
               <TextInput
                 value={draft}
                 onChangeText={setDraft}
@@ -41,18 +43,20 @@ export default function DictionaryScreen() {
                 returnKeyType="done"
                 style={s.input}
               />
+              </Glass>
               <Pill title="добавить" onPress={add} disabled={!draft.trim()} />
             </View>
           </View>
         }
         renderItem={({ item }) => (
-          <View style={s.row}>
+          <Glass radius={radius.card} tint={colors.card} style={s.row}>
             <Text style={type.cardTitle}>{item.word}</Text>
             <Pressable onPress={() => removeWord(item.id)} hitSlop={10} accessibilityLabel={`Удалить ${item.word}`}>
               <Text style={[type.meta, { color: colors.danger }]}>удалить</Text>
             </Pressable>
-          </View>
+          </Glass>
         )}
+        ItemSeparatorComponent={() => <View style={{ height: spacing.sm }} />}
       />
     </Sheet>
   );
@@ -62,21 +66,13 @@ const s = StyleSheet.create({
   pad: { paddingHorizontal: layout.screenPadX, paddingBottom: layout.navBand },
   header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   addRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
-  input: {
-    flex: 1,
-    fontFamily: fonts.regular,
-    fontSize: 16,
-    color: colors.ink,
-    borderBottomWidth: 1,
-    borderBottomColor: colors.inkSoft,
-    paddingVertical: spacing.sm,
-  },
+  inputWrap: { flex: 1, height: 44, justifyContent: 'center', paddingHorizontal: spacing.lg },
+  input: { fontFamily: fonts.regular, fontSize: 16, color: colors.ink, padding: 0 },
   row: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    borderTopWidth: 1,
-    borderTopColor: colors.ink,
+    paddingHorizontal: layout.cardPadX,
     paddingVertical: spacing.md,
   },
 });

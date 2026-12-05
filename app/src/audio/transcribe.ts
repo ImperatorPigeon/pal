@@ -1,11 +1,11 @@
 // Распознавание Apple on-device из файла + очередь (модуль умеет одну задачу за раз).
 import { ExpoSpeechRecognitionModule } from 'expo-speech-recognition';
 import { listWords } from '../data/dictionary';
-import { backfillExtras, getRecording, listByStatus, refreshExtras, updateRecording } from '../data/recordings';
+import { backfillExtras, getRecording, isUploaded, listByStatus, refreshExtras, updateRecording } from '../data/recordings';
 import { getSettings } from '../data/settings';
 import type { Segment } from '../data/types';
 import { audioUri } from './files';
-import { syncNow } from '../sync/sync';
+import { laptopReady, syncNow } from '../sync/sync';
 import { notifyTextReady } from '../lib/notify';
 
 export const LOCALE = 'ru-RU';
@@ -85,6 +85,12 @@ export async function processQueue(): Promise<void> {
         await updateRecording(next.id, { status: 'error', errorMessage: 'аудиофайл не найден' });
         continue;
       }
+      // ПК на связи — отдаём запись GigaAM на ПК (точнее Apple), там же ИИ сделает заголовок и саммари.
+      // Нет связи — распознаём на телефоне, как раньше.
+      if (await laptopReady()) {
+        await updateRecording(next.id, { status: 'queued_laptop', errorMessage: null });
+        continue;
+      }
       await updateRecording(next.id, { status: 'transcribing', errorMessage: null });
       try {
         const [settings, words] = await Promise.all([getSettings(), listWords()]);
@@ -120,6 +126,13 @@ export async function processQueue(): Promise<void> {
 export async function recoverQueue(): Promise<void> {
   const stuck = await listByStatus(['transcribing']);
   for (const r of stuck) await updateRecording(r.id, { status: 'recorded' });
+  // ждали ПК, но так и не отправили, а ПК сейчас недоступен — распознаём на телефоне
+  if (!(await laptopReady())) {
+    for (const r of await listByStatus(['queued_laptop'])) {
+      if (r.processedBy.transcript || r.transcriptRaw) continue;
+      if (!(await isUploaded(r.id))) await updateRecording(r.id, { status: 'recorded' });
+    }
+  }
   void processQueue();
   void backfillExtras().catch(() => undefined); // старые записи без заголовка/пунктов/цитаты
 }

@@ -206,7 +206,7 @@ def main() -> None:
         f"{base}/app/",
         js_api=rec,
         width=436,
-        height=413,
+        height=613,  # макет 413 + 200 — по просьбе, чтобы больше записей было видно
         min_size=(360, 340),
         frameless=True,
         easy_drag=False,
