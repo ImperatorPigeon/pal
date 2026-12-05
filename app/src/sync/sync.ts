@@ -130,6 +130,20 @@ async function probe(pc: Pc, url: string, timeoutMs: number): Promise<{ url: str
   }
 }
 
+/** Все адреса :8787 в сети телефона (x.x.x.1–254), если телефон в частной сети (дом, раздача). */
+async function subnetUrls(): Promise<string[]> {
+  const ip = await Network.getIpAddressAsync().catch(() => '');
+  const m = /^(\d+)\.(\d+)\.(\d+)\.(\d+)$/.exec(ip ?? '');
+  if (!m) return [];
+  const [a, b] = [Number(m[1]), Number(m[2])];
+  const priv = a === 10 || (a === 192 && b === 168) || (a === 172 && b >= 16 && b <= 31);
+  if (!priv) return [];
+  const net = `${m[1]}.${m[2]}.${m[3]}`;
+  return Array.from({ length: 254 }, (_, i) => i + 1)
+    .filter((n) => n !== Number(m[4]))
+    .map((n) => `http://${net}.${n}:8787`);
+}
+
 let lastHotspotScan = 0;
 let cachedRoutes: { at: number; routes: Route[] } | null = null;
 
@@ -148,24 +162,29 @@ async function findRoutes(pcs: Pc[]): Promise<Route[]> {
     }),
   );
 
-  // никого (или не всех) не нашли — может, ноут подключён к раздаче с этого телефона
+  // никого (или не всех) не нашли по известным адресам — ищем в сети, где сейчас телефон:
+  // домашний Wi-Fi (адрес ПК мог смениться или ещё неизвестен) и раздача с этого телефона
   const missing = pcs.filter((pc) => !found.has(pc.token));
   if (missing.length && Date.now() - lastHotspotScan > 30000) {
     lastHotspotScan = Date.now();
-    const live = (
-      await Promise.all(
-        HOTSPOT.map(async (url) => {
+    const candidates = [...new Set([...(await subnetUrls()), ...HOTSPOT])];
+    const live: string[] = [];
+    for (let i = 0; i < candidates.length; i += 64) {
+      const part = await Promise.all(
+        candidates.slice(i, i + 64).map(async (url) => {
           try {
             const ctrl = new AbortController();
             const t = setTimeout(() => ctrl.abort(), 1500);
             const res = await fetch(`${url}/health`, { signal: ctrl.signal }).finally(() => clearTimeout(t));
-            return res.ok ? url : null;
+            const body = (await res.json().catch(() => null)) as { ok?: boolean } | null;
+            return res.ok && body?.ok ? url : null;
           } catch {
             return null;
           }
         }),
-      )
-    ).filter((u) => u !== null);
+      );
+      for (const u of part) if (u) live.push(u);
+    }
     for (const pc of missing) {
       for (const url of live) {
         const hit = await probe(pc, url, 2000);
