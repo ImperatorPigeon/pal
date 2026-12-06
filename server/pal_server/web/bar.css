@@ -11,14 +11,17 @@ button { font: inherit; color: inherit; border: 0; background: none; padding: 0;
 
 .bar {
   position: absolute; left: 0; top: 0; width: 409px; height: 90px;
-  border-radius: 64px; background: #000; overflow: hidden;
+  /* не чистый #000: окно бара — стекло DWM, а чистый чёрный там прозрачный (сквозь углы был виден рабочий стол) */
+  border-radius: 64px; background: #050305; overflow: hidden;
+  /* overflow+radius не удерживает размытые движущиеся шары (программная отрисовка): режем жёстко по форме */
+  clip-path: inset(0 round 45px); isolation: isolate;
   animation: appear 0.18s ease-out;
 }
 @keyframes appear { from { opacity: 0; transform: translateY(-8px) scale(0.98); } }
 .bar.closing { transition: opacity 0.15s, transform 0.15s; opacity: 0; transform: translateY(-8px) scale(0.98); }
 
 /* шары: два розовых и белый, размыты на 50px, прозрачность 0.6 — переливаются, пока идёт запись */
-.blobs { position: absolute; inset: 0; pointer-events: none; --lvl: 0; }
+.blobs { position: absolute; inset: 0; pointer-events: none; --lvl: 0; clip-path: inset(0 round 45px); }
 .blob {
   position: absolute; border-radius: 50%; opacity: 0.6; filter: blur(50px);
   animation-timing-function: ease-in-out; animation-iteration-count: infinite; animation-direction: alternate;
