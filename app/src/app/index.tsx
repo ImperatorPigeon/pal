@@ -1,16 +1,20 @@
 // Список записей (макет «iPhone 13 & 14 - 3»).
+// Сверху — мордочка пала (components/PalFace.tsx), выключается в настройках; без неё — обычная шапка.
 // Поиск (макет «- 5»): лупа в шапке → поверх списка затемнение, поле поиска и результаты.
 // Выбор (макет «- 6»): долгое нажатие на карточку → «выбрано: N», кружки, «поделиться».
-import { useCallback, useMemo, useState } from 'react';
-import { FlatList, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { useCallback, useMemo, useRef, useState, type ReactNode } from 'react';
+import { FlatList, Pressable, StyleSheet, Text, TextInput, useWindowDimensions, View } from 'react-native';
 import { BlurView } from 'expo-blur';
 import { router } from 'expo-router';
+import Animated, { useAnimatedScrollHandler, useSharedValue } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Glass } from '../components/Glass';
+import { PalPanel, PalTouch, usePal, usePalLayout } from '../components/PalFace';
 import { RecordingCard } from '../components/RecordingCard';
 import { HeaderIcon, HeaderPill, Sheet } from '../components/ui';
 import { useLiveQuery } from '../data/hooks';
 import { listBetween, search } from '../data/recordings';
+import { DEFAULT_SETTINGS, getSettings, type Settings } from '../data/settings';
 import type { Recording } from '../data/types';
 import { buildReflectionText, shareText } from '../lib/claude';
 import { colors, layout, radius, spacing, type } from '../theme';
@@ -27,6 +31,18 @@ export default function ListScreen() {
 
   const { data: items } = useLiveQuery<Recording[]>(() => listBetween(0, FAR_FUTURE), [], []);
   const { data: found } = useLiveQuery<Recording[]>(() => (q ? search(q) : Promise.resolve([])), [q], []);
+
+  const { data: settings, loaded } = useLiveQuery<Settings>(getSettings, [], DEFAULT_SETTINGS);
+  const face = settings.palFace;
+  const pal = usePal();
+  const { travel } = usePalLayout();
+  const { height } = useWindowDimensions();
+  const list = useRef<FlatList<Recording>>(null);
+  const scrollY = useSharedValue(0);
+  const onScroll = useAnimatedScrollHandler((e) => {
+    scrollY.value = e.contentOffset.y;
+  });
+  const toTop = () => list.current?.scrollToOffset({ offset: 0, animated: true });
 
   const open = useCallback((id: string) => router.push(`/recording/${id}`), []);
 
@@ -67,13 +83,25 @@ export default function ListScreen() {
     [selected, searching, items],
   );
 
+  if (!loaded) return null; // доля секунды, пока читаются настройки, — чтобы экран не перестраивался на глазах
+
+  const Screen = face ? FaceScreen : Sheet;
   return (
-    <Sheet>
-      <FlatList
+    <Screen>
+      <Animated.FlatList
+        ref={list}
         data={items}
         keyExtractor={(r) => r.id}
-        contentContainerStyle={s.content}
-        ListHeaderComponent={<View style={s.headerWrap}>{searching ? <View style={s.headerSpacer} /> : header}</View>}
+        // с мордочкой список всегда можно прокрутить настолько, чтобы она свернулась, даже если записей мало
+        contentContainerStyle={[s.content, face && { minHeight: height + travel }]}
+        onScroll={onScroll}
+        scrollEventThrottle={16}
+        // не застревать на полпути: мордочка либо раскрыта, либо свёрнута, дальше список листается свободно
+        snapToOffsets={face ? [0, travel] : undefined}
+        snapToEnd={false}
+        ListHeaderComponent={
+          face ? <PalTouch pal={pal} /> : <View style={s.headerWrap}>{searching ? <View style={s.headerSpacer} /> : header}</View>
+        }
         ItemSeparatorComponent={Gap}
         renderItem={({ item }) => (
           <RecordingCard
@@ -84,6 +112,16 @@ export default function ListScreen() {
           />
         )}
       />
+
+      {face ? (
+        <PalPanel
+          pal={pal}
+          scrollY={scrollY}
+          header={searching ? null : header}
+          hideEyes={searching ? 'always' : selected ? 'small' : 'never'}
+          onSmallPress={toTop}
+        />
+      ) : null}
 
       {searching ? (
         <View style={[StyleSheet.absoluteFill, { paddingTop: listPadTop }]}>
@@ -118,9 +156,12 @@ export default function ListScreen() {
           />
         </View>
       ) : null}
-    </Sheet>
+    </Screen>
   );
 }
+
+/** Экран с мордочкой: панель начинается от самого верха, под часами, поэтому без отступа. */
+const FaceScreen = ({ children }: { children: ReactNode }) => <View style={{ flex: 1 }}>{children}</View>;
 
 const Gap = () => <View style={{ height: spacing.lg }} />;
 

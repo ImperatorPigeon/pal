@@ -14,6 +14,7 @@ export const DEFAULT_SETTINGS = {
   dictionaryInPrompt: true,
   notifyTextReady: false, // уведомление «текст готов», когда приложение свёрнуто
   skipShort: true, // запись короче 5 секунд не сохраняется (случайное нажатие)
+  palFace: true, // мордочка пала на главном экране
   templateSummary:
     'вот расшифровка моей голосовой заметки. исправь неправильно распознанные названия (словарик: {словарик}), выдели суть, задачи и даты.',
   templateReflection:

@@ -137,6 +137,12 @@ export default function SettingsScreen() {
 
         <AppUpdateRow />
 
+        <Group title="Главный экран">
+          <Row label="Мордочка пала" hint="глазки в верхней половине; листаешь записи — сворачиваются в полоску">
+            <Switch value={settings.palFace} onValueChange={(v) => setSetting('palFace', v)} />
+          </Row>
+        </Group>
+
         <Group title="Распознавание">
         <Row label="Язык" hint="пока только русский">
           <Text style={type.body}>{LOCALE}</Text>
