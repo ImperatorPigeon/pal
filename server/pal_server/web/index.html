@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>pal</title>
-  <link rel="stylesheet" href="/app/app.css?v=10">
+  <link rel="stylesheet" href="/app/app.css?v=11">
 </head>
 <body>
   <!-- экраны рисует app.js: список / поиск / выбор / запись детально / настройки -->
@@ -14,6 +14,7 @@
   <div id="band" class="band">
     <div id="band-msg" class="warn"></div>
     <button id="mic" class="icon-btn" title="Записать (пробел)"><img src="/app/icons/mic-button.svg" width="64" height="64" alt="Записать"></button>
+    <button id="meet" class="icon-btn meet" title="Записать митинг: микрофон + звук компа"><img src="/app/icons/meeting.svg" width="22" height="22" alt="Записать митинг"></button>
   </div>
 
   <!-- запись: всё размыто, внизу переливающиеся шары, волна, таймер, кнопки -->
@@ -28,6 +29,7 @@
     <div class="rec-content">
       <div id="wave" class="wave" title="Отметить момент"></div>
       <div class="timer"><img id="timer-dot" src="/app/icons/timer-dot.svg" width="10" height="10" alt=""><span id="timer">00:00:00</span></div>
+      <div id="rec-kind" class="rec-kind hidden">митинг · микрофон + звук компа</div>
       <div class="rec-buttons">
         <button id="rec-pause" class="icon-btn round58" title="Пауза"><span class="bars"><i></i><i></i></span></button>
         <button id="rec-resume" class="icon-btn hidden" title="Продолжить"><img src="/app/icons/rec-play.svg" width="58" height="58" alt=""></button>
@@ -45,6 +47,6 @@
   </div>
 
   <div id="toast" class="toast hidden"></div>
-  <script src="/app/app.js?v=9"></script>
+  <script src="/app/app.js?v=10"></script>
 </body>
 </html>

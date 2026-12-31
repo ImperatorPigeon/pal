@@ -21,7 +21,7 @@ from .extract import extract_extras, sentences, tidy
 log = logging.getLogger("pal.llm")
 
 OLLAMA = "http://127.0.0.1:11434"
-MAX_CHARS = 14000  # ~8k токенов контекста; длиннее — берём начало
+MAX_CHARS = 14000  # ~8k токенов контекста; длиннее (митинг) — читаем по частям, см. _digest
 
 SCHEMA = {
     "type": "object",
@@ -45,6 +45,30 @@ PROMPT = """Это расшифровка моей голосовой замет
 {words}Пиши по-русски."""
 
 
+# митинг: говорят несколько человек, поэтому не «от первого лица»
+PROMPT_MEETING = """Это расшифровка рабочего созвона или разговора на русском, разбитая на пронумерованные предложения.
+Говорят несколько человек, кто именно — не отмечено. Расшифровка автоматическая, в ней бывают ошибки — понимай по смыслу.
+
+{numbered}
+
+Ответь строго JSON:
+- "title": заголовок из 3–6 слов — о чём был разговор. Без кавычек и точки в конце.
+- "summary": 3–6 коротких пунктов: что обсудили, что решили, кто что должен сделать и к какому сроку, если это сказано. Каждый пункт до 20 слов. Не выдумывай имена и сроки, которых нет в тексте.
+- "quotes": номера 1–2 самых важных предложений. Только номера из списка.
+{words}Пиши по-русски."""
+
+PROMPT_PART = """Это часть {part} из {total} длинной расшифровки на русском. Расшифровка автоматическая, понимай по смыслу.
+
+{text}
+
+Ответь строго JSON: "points" — 3–8 коротких пунктов: что обсуждали, что решили, задачи, сроки. Только то, что есть в тексте. Пиши по-русски."""
+PART_SCHEMA = {
+    "type": "object",
+    "properties": {"points": {"type": "array", "items": {"type": "string"}}},
+    "required": ["points"],
+}
+
+
 def text_of(rec: dict) -> str:
     edited = rec.get("transcriptEdited")
     return (edited if edited is not None else rec.get("transcriptRaw") or "").strip()
@@ -64,13 +88,13 @@ def available(model: str) -> bool:
         return False
 
 
-def _chat(model: str, prompt: str) -> dict:
+def _chat(model: str, prompt: str, schema: dict = SCHEMA) -> dict:
     body = {
         "model": model,
         "messages": [{"role": "user", "content": prompt}],
         "stream": False,
         "think": False,
-        "format": SCHEMA,
+        "format": schema,
         "keep_alive": "10m",
         "options": {"temperature": 0.2, "num_ctx": 8192},
     }
@@ -90,6 +114,23 @@ def _clean_title(t: str) -> str:
     return t[:1].upper() + t[1:] if t else t
 
 
+def _digest(model: str, sents: list[str]) -> list[str]:
+    """Длинная запись не влезает в модель целиком: читаем по частям и возвращаем пункты всех частей по порядку."""
+    parts: list[str] = [""]
+    for s in sents:
+        if parts[-1] and len(parts[-1]) + len(s) > MAX_CHARS:
+            parts.append("")
+        parts[-1] += s + " "
+    points: list[str] = []
+    for i, part in enumerate(parts):
+        out = _chat(model, PROMPT_PART.format(part=i + 1, total=len(parts), text=part[:MAX_CHARS]), PART_SCHEMA)
+        points += [" ".join(str(p).split())[:300] for p in out.get("points") or [] if str(p).strip()][:8]
+    # очень длинная запись: пункты тоже должны влезть
+    while sum(map(len, points)) > MAX_CHARS and len(points) > 1:
+        points = points[::2]
+    return points
+
+
 def process(store, rid: str, model: str, words: list[str], device: str) -> bool:
     """Обработать одну запись. True — записали результат."""
     rec = store.get(rid)
@@ -98,17 +139,22 @@ def process(store, rid: str, model: str, words: list[str], device: str) -> bool:
     text = text_of(rec)
     if not text:
         return False
-    sents = sentences(text[:MAX_CHARS])
+    meeting = (rec.get("processedBy") or {}).get("kind") == "meeting"
+    sents = sentences(text)
     if not sents:
         return False
-    numbered = "\n".join(f"{i + 1}. {s.text.strip()}" for i, s in enumerate(sents))
     hint = f"Названия пиши так, как в моём словарике: {', '.join(words[:60])}.\n" if words else ""
     t = time.perf_counter()
-    out = _chat(model, PROMPT.format(numbered=numbered, words=hint))
+    long = len(text) > MAX_CHARS
+    lines = _digest(model, [s.text.strip() for s in sents]) if long else [s.text.strip() for s in sents]
+    numbered = "\n".join(f"{i + 1}. {x}" for i, x in enumerate(lines))
+    out = _chat(model, (PROMPT_MEETING if meeting else PROMPT).format(numbered=numbered, words=hint))
+    if long:  # номера относятся к пунктам, а не к словам из записи — цитату выберет extract_extras
+        out["quotes"] = []
     took = time.perf_counter() - t
 
     title = _clean_title(out.get("title") or "")
-    bullets = [tidy(" ".join(str(b).split()), 25) for b in out.get("summary") or [] if str(b).strip()][:4]
+    bullets = [tidy(" ".join(str(b).split()), 25) for b in out.get("summary") or [] if str(b).strip()][:6 if meeting else 4]
     picked = []
     for n in out.get("quotes") or []:
         if isinstance(n, int) and 1 <= n <= len(sents) and n - 1 not in picked:
@@ -123,7 +169,7 @@ def process(store, rid: str, model: str, words: list[str], device: str) -> bool:
     moment_q = [q for q in base["quotes"] if q.get("source") == "moment"]
     pinned = [q for q in rec.get("quotes") or [] if q.get("pinned")]
     quotes: list[dict] = []
-    for q in pinned + moment_q + llm_quotes:
+    for q in pinned + moment_q + (base["quotes"] if long else llm_quotes):
         if all(q["text"] != x["text"] for x in quotes):
             quotes.append(q)
 

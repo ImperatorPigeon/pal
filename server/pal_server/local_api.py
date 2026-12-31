@@ -164,6 +164,7 @@ def register_local(app: FastAPI, store: Store, worker: Worker, cfg: Config, stat
             "autoUpdate": cfg.auto_update,
             "skipShort": cfg.skip_short,
             "barReady": cfg.bar_ready,
+            "meetingRec": cfg.meeting_rec,
             "code": this_code(cfg, urls),
             "peers": peers.list() if peers else [],
         }
@@ -187,6 +188,11 @@ def register_local(app: FastAPI, store: Store, worker: Worker, cfg: Config, stat
                 from .hotkey import spawn_bar
 
                 spawn_bar(warm=True)  # если бар уже запущен — новый просто выйдет
+        if "meetingRec" in body:
+            cfg.meeting_rec = bool(body["meetingRec"])
+            mgr = getattr(request.app.state, "hotkeys_meeting", None)
+            if mgr:
+                mgr.enable(cfg.meeting_rec)
         if "deviceName" in body and str(body["deviceName"]).strip():
             cfg.device_name = str(body["deviceName"]).strip()[:40]
         save_config(cfg)
@@ -257,19 +263,25 @@ def register_local(app: FastAPI, store: Store, worker: Worker, cfg: Config, stat
     @app.get("/local/api/hotkey", dependencies=dep)
     def get_hotkey(request: Request):
         mgr = getattr(request.app.state, "hotkeys", None)
-        return {"hotkey": cfg.hotkey, "error": mgr.error if mgr else "горячие клавиши не запущены"}
+        mm = getattr(request.app.state, "hotkeys_meeting", None)
+        return {"hotkey": cfg.hotkey, "error": mgr.error if mgr else "горячие клавиши не запущены",
+                "meeting": cfg.hotkey_meeting, "meetingError": mm.error if mm else None}
 
     @app.put("/local/api/hotkey", dependencies=dep)
     async def put_hotkey(request: Request):
         body = await request.json()
         combo = str(body.get("hotkey", "")).lower().replace(" ", "")
-        mgr = getattr(request.app.state, "hotkeys", None)
+        meeting = body.get("kind") == "meeting"
+        mgr = getattr(request.app.state, "hotkeys_meeting" if meeting else "hotkeys", None)
         if not mgr:
             raise HTTPException(503, "горячие клавиши не запущены")
         err = mgr.set(combo)
         if err:
             raise HTTPException(400, err)
-        cfg.hotkey = combo
+        if meeting:
+            cfg.hotkey_meeting = combo
+        else:
+            cfg.hotkey = combo
         save_config(cfg)
         return {"hotkey": combo, "error": None}
 
@@ -309,7 +321,8 @@ def register_local(app: FastAPI, store: Store, worker: Worker, cfg: Config, stat
             "durationSec": dur,
             "moments": [float(x) for x in m.get("moments") or []],
             "status": "queued_laptop",
-            "processedBy": {"device": cfg.device_id},  # записано здесь — здесь и обрабатываем
+            # записано здесь — здесь и обрабатываем; kind — вид записи (митинг = микрофон + звук компа)
+            "processedBy": {"device": cfg.device_id, **({"kind": "meeting"} if m.get("kind") == "meeting" else {})},
         }
         store.upsert({"id": rid, **fields, "fieldTimes": {k: t for k in fields}, "manualFields": []})
         store.set_audio_file(rid, dest.name)

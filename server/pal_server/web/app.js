@@ -26,6 +26,7 @@ const timerMs = (sec) => { const s = Math.floor(sec || 0); return `${pad(Math.fl
 const STATUS = { recorded: 'в очереди..', transcribing: 'распознаю..', queued_laptop: 'ждёт ПК..', processing_laptop: 'улучшение..', error: 'ошибка' };
 const textOf = (r) => (r.transcriptEdited ?? r.transcriptRaw ?? '');
 const titleOf = (r) => r.title || `Запись ${clock(r.createdAt)}`;
+const isMeeting = (r) => r.processedBy?.kind === 'meeting';
 const statusHtml = (r) => {
   const t = STATUS[r.status];
   if (!t) return '';
@@ -91,7 +92,7 @@ function cardHtml(r, selecting) {
   const text = textOf(r);
   return `<div class="card ${sel ? 'selected' : ''}" data-id="${r.id}">
     <div class="meta-row">
-      <span class="meta"><span>${shortDate(r.createdAt)}</span><span>${durationHuman(r.durationSec)}</span></span>
+      <span class="meta"><span>${shortDate(r.createdAt)}</span><span>${durationHuman(r.durationSec)}</span>${isMeeting(r) ? '<span>митинг</span>' : ''}</span>
       ${selecting ? (sel ? icon('check-on', 18, 18) : '<span class="select-off"></span>') : statusHtml(r)}
     </div>
     <div class="card-title">${esc(titleOf(r))}</div>
@@ -154,7 +155,7 @@ function renderDetail() {
     </div>
 
     <div class="block">
-      <div class="meta-row"><span class="meta">${shortDate(r.createdAt)}</span>${statusHtml(r)}</div>
+      <div class="meta-row"><span class="meta">${shortDate(r.createdAt)}${isMeeting(r) ? ' · митинг' : ''}</span>${statusHtml(r)}</div>
       ${e ? `<input id="ed-title" class="editable h18" value="${esc(titleOf(r))}">` : `<div class="h18" style="user-select:text">${esc(titleOf(r))}</div>`}
       ${(r.bullets || []).length ? `<div class="body14">${r.bullets.map((b) => `— ${esc(b)}`).join('\n')}</div>` : ''}
       ${quote ? `<div class="h18">«${esc(quote.text)}»</div>` : ''}
@@ -233,6 +234,7 @@ async function renderSettings() {
     [st, hk, ai, s] = await Promise.all([api('/status'), api('/hotkey'), api('/llm'), api('/settings')]);
   } catch { /* сервер перезапускается */ }
   state.code = s.code;
+  setMeeting(s.meetingRec);
   const tgl = (key, on) => `<button class="tgl${on ? ' on' : ''}" data-act="toggle" data-key="${key}" data-on="${on ? 1 : 0}"></button>`;
   const peers = (s.peers || []).map((p) => `<div class="row"><div><span class="dot${p.online ? ' on' : ''}"></span>${esc(p.name || 'ПК')}
       <div class="hint">${p.online ? 'на связи' + (p.lastSync ? ' · синк ' + new Date(p.lastSync).toLocaleTimeString().slice(0, 5) : '') : 'не на связи — синхронизирую, когда появится'}</div></div>
@@ -299,7 +301,11 @@ async function renderSettings() {
     <div class="sec">Быстрая запись</div>
     <div class="block">
       <div class="row"><div>Из любого окна<div class="hint" id="hk-hint">${hk.error ? esc(hk.error) : 'сверху появится бар, запись начнётся сразу · ещё раз — сохранить'}</div></div>
-        <button class="btn" data-act="hotkey" id="hk-btn">${esc(hotkeyLabel(hk.hotkey) || '—')}</button></div>
+        <button class="btn" data-act="hotkey" data-kind="mic" id="hk-btn">${esc(hotkeyLabel(hk.hotkey) || '—')}</button></div>
+      <div class="row"><div>Запись митингов<div class="hint">твой микрофон + звук компа: собеседники в Zoom, Meet, Discord</div></div>
+        ${tgl('meetingRec', s.meetingRec)}</div>
+      ${s.meetingRec ? `<div class="row"><div>Митинг из любого окна<div class="hint" id="hk-hint-meeting">${hk.meetingError ? esc(hk.meetingError) : 'лучше в наушниках — иначе микрофон слышит собеседников второй раз'}</div></div>
+        <button class="btn" data-act="hotkey" data-kind="meeting" id="hk-btn-meeting">${esc(hotkeyLabel(hk.meeting) || '—')}</button></div>` : ''}
     </div>
     <div class="sec">Горячие клавиши</div>
     <div class="block">
@@ -331,11 +337,12 @@ function keyName(e) {
   return map[c] || null;
 }
 
-let capturingHotkey = false;
-function captureHotkey() {
-  capturingHotkey = true;
-  $('#hk-btn').textContent = 'нажми сочетание…';
-  $('#hk-hint').textContent = 'например Ctrl + Shift + Space · Esc — отмена';
+let capturingHotkey = false; // false | 'mic' | 'meeting'
+const hkEl = (what, kind) => $(`#hk-${what}${kind === 'meeting' ? '-meeting' : ''}`);
+function captureHotkey(kind) {
+  capturingHotkey = kind;
+  hkEl('btn', kind).textContent = 'нажми сочетание…';
+  hkEl('hint', kind).textContent = 'например Ctrl + Shift + Space · Esc — отмена';
 }
 
 async function onHotkeyCapture(e) {
@@ -345,14 +352,15 @@ async function onHotkeyCapture(e) {
   const key = keyName(e);
   if (!key) return; // нажали только Ctrl/Shift/Alt — ждём основную клавишу
   const combo = [e.ctrlKey && 'ctrl', e.altKey && 'alt', e.shiftKey && 'shift', e.metaKey && 'win', key].filter(Boolean).join('+');
+  const kind = capturingHotkey;
   capturingHotkey = false;
   try {
-    await api('/hotkey', { method: 'PUT', body: JSON.stringify({ hotkey: combo }) });
-    toast(`быстрая запись: ${hotkeyLabel(combo)}`);
+    await api('/hotkey', { method: 'PUT', body: JSON.stringify({ hotkey: combo, kind }) });
+    toast(`${kind === 'meeting' ? 'митинг' : 'быстрая запись'}: ${hotkeyLabel(combo)}`);
     void renderSettings();
   } catch (err) {
-    $('#hk-btn').textContent = hotkeyLabel(combo);
-    $('#hk-hint').textContent = `не получилось: ${err.message}`;
+    hkEl('btn', kind).textContent = hotkeyLabel(combo);
+    hkEl('hint', kind).textContent = `не получилось: ${err.message}`;
     setTimeout(() => void renderSettings(), 2500);
   }
 }
@@ -426,7 +434,7 @@ document.addEventListener('click', async (e) => {
         return copyText(text, 'скопировано для Claude');
       }
       case 'qr': return void window.open('/local/pair', '_blank');
-      case 'hotkey': return captureHotkey();
+      case 'hotkey': return captureHotkey(e.target.closest('[data-act]').dataset.kind);
       case 'toggle': {
         const btn = e.target.closest('[data-act]');
         const on = btn.dataset.on !== '1';
@@ -544,6 +552,11 @@ function setupChrome() {
   $('#chrome').classList.remove('hidden');
   $('#win-min').onclick = () => api.win_minimize();
   $('#win-close').onclick = () => api.win_close();
+  void window.fetch('/local/api/settings').then((r) => r.json()).then((s) => setMeeting(s.meetingRec)).catch(() => {});
+}
+// звук компа умеет писать только Python, поэтому кнопка митинга — только в окне pal
+function setMeeting(on) {
+  document.body.classList.toggle('can-meet', !!on && !!pyApi());
 }
 window.addEventListener('pywebviewready', setupChrome);
 setTimeout(setupChrome, 0);
@@ -588,7 +601,7 @@ const web = {
 };
 
 const py = {
-  start: () => pyApi().start(),
+  start: (kind) => pyApi().start(kind),
   pause: () => pyApi().pause(),
   resume: () => pyApi().resume(),
   level: () => pyApi().level(),
@@ -666,17 +679,18 @@ async function loop() {
   paintRec();
 }
 
-async function startRecording() {
+async function startRecording(kind = 'mic') {
   if (recorder.phase !== 'idle') return;
   $('#band-msg').textContent = '';
   recorder.backend = pyApi() ? py : web;
   try {
-    const res = await recorder.backend.start();
+    const res = await recorder.backend.start(kind);
     if (res && res.error) throw new Error(res.error);
   } catch (err) {
     $('#band-msg').textContent = `запись не началась: ${err.message || err}`;
     return;
   }
+  $('#rec-kind').classList.toggle('hidden', kind !== 'meeting');
   recorder.phase = 'recording';
   recorder.startedAt = Date.now();
   recorder.resumedAt = Date.now();
@@ -738,7 +752,8 @@ async function finishRecording(save) {
   }
 }
 
-$('#mic').onclick = startRecording;
+$('#mic').onclick = () => startRecording();
+$('#meet').onclick = () => startRecording('meeting');
 $('#rec-pause').onclick = pauseRecording;
 $('#rec-resume').onclick = resumeRecording;
 $('#rec-save').onclick = () => finishRecording(true);

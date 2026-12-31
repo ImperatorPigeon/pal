@@ -38,11 +38,14 @@ def _default_name() -> str:
 class Config:
     port: int = 8787
     pairing_token: str = field(default_factory=lambda: secrets.token_urlsafe(24))
-    asr_model: str = "v3_e2e_rnnt"
+    asr_model: str = "v4_rnnt"
     # Пусто = слушать только Tailscale (100.x). Для отладки можно указать, например, "127.0.0.1".
     bind_override: str = ""
     # глобальная горячая клавиша бара записи (меняется в окне pal → настройки)
     hotkey: str = "ctrl+shift+space"
+    # запись митинга: микрофон + звук компа (кнопка рядом с микрофоном и своя горячая клавиша)
+    meeting_rec: bool = True
+    hotkey_meeting: str = "ctrl+alt+m"
     # локальный ИИ (Ollama) для заголовка, саммари и цитат; пусто — выключен
     llm_model: str = "qwen3:8b"
     # это устройство (для нескольких ПК: кто какую запись обрабатывает)
@@ -66,6 +69,8 @@ def load_config() -> Config:
     if CONFIG_PATH.exists():
         raw = json.loads(CONFIG_PATH.read_text(encoding="utf-8"))
         cfg = Config(**{k: v for k, v in raw.items() if k in Config.__dataclass_fields__})
+        if cfg.asr_model == "v3_e2e_rnnt":  # вышла GigaAM v4 — переходим (старые файлы уберёт worker.py)
+            cfg.asr_model = Config.asr_model
     else:
         cfg = Config()
     save_config(cfg)

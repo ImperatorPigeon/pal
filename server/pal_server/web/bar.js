@@ -30,7 +30,7 @@ function paint() {
   $('#resume').classList.toggle('hidden', st.phase !== 'paused');
   $('#dot').classList.toggle('blink', st.phase === 'paused');
   const m = st.moments.length;
-  $('#timer').textContent = st.msg || `${timerHms(elapsed())}${m ? ` · момент ×${m}` : ''}`;
+  $('#timer').textContent = st.msg || `${timerHms(elapsed())}${m ? ` · момент ×${m}` : st.kind === 'meeting' ? ' · митинг' : ''}`;
 }
 
 async function loop() {
@@ -112,7 +112,7 @@ function begin(info) {
   bar.style.animation = 'none';
   void bar.offsetHeight; // заново проиграть появление
   bar.style.animation = '';
-  Object.assign(st, { elapsedBefore: 0, moments: [], levels: Array(33).fill(0), msg: '' });
+  Object.assign(st, { elapsedBefore: 0, moments: [], levels: Array(33).fill(0), msg: '', kind: info.kind });
   if (info.error) {
     st.phase = 'error';
     st.msg = String(info.error).slice(0, 60);

@@ -17,6 +17,7 @@ log = logging.getLogger("pal.hotkey")
 
 RUN_SCRIPT = Path(__file__).resolve().parent.parent / "run.py"
 BAR_EVENT = "pal-bar-toggle"
+MEETING_EVENT = "pal-bar-meeting"  # то же, но запись митинга: микрофон + звук компа
 DEFAULT = "ctrl+shift+space"
 
 WM_HOTKEY = 0x0312
@@ -59,7 +60,7 @@ def parse(combo: str) -> tuple[int, int]:
     return m, KEYS[key]
 
 
-def spawn_bar(warm: bool = False) -> None:
+def spawn_bar(warm: bool = False, meeting: bool = False) -> None:
     """Запустить процесс бара. warm — заранее, без записи: окно готово и спрятано, горячая клавиша
     только показывает его (мгновенно). Бар сам закроется, когда закроется этот процесс (сервер)."""
     import os
@@ -69,24 +70,27 @@ def spawn_bar(warm: bool = False) -> None:
     args = [python_gui_exe(), str(RUN_SCRIPT), "--bar", "--parent-pid", str(os.getpid())]
     if warm:
         args.append("--warm")
+    if meeting:
+        args.append("--meeting")
     subprocess.Popen(args, cwd=str(RUN_SCRIPT.parent), creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
 
 
-def trigger_bar() -> None:
+def trigger_bar(meeting: bool = False) -> None:
     # бар уже запущен (готов в фоне или пишет) — он сам решит: начать запись или сохранить
-    h = kernel32.OpenEventW(0x0002, False, BAR_EVENT)  # EVENT_MODIFY_STATE
+    h = kernel32.OpenEventW(0x0002, False, MEETING_EVENT if meeting else BAR_EVENT)  # EVENT_MODIFY_STATE
     if h:
         kernel32.SetEvent(h)
         kernel32.CloseHandle(h)
         return
-    spawn_bar()
+    spawn_bar(meeting=meeting)
 
 
 class HotkeyManager:
     """RegisterHotKey работает в потоке, который её зарегистрировал, — поэтому свой поток с очередью сообщений."""
 
-    def __init__(self, combo: str, on_press=trigger_bar):
+    def __init__(self, combo: str, on_press=trigger_bar, enabled: bool = True):
         self.combo = combo or DEFAULT
+        self.enabled = enabled
         self.on_press = on_press
         self.error: str | None = None
         self._tid = 0
@@ -110,8 +114,10 @@ class HotkeyManager:
 
     def _run(self) -> None:
         self._tid = kernel32.GetCurrentThreadId()
-        self.error = self._register(self.combo)
-        if self.error:
+        self.error = self._register(self.combo) if self.enabled else None
+        if not self.enabled:
+            pass
+        elif self.error:
             log.warning("горячая клавиша %s: %s", self.combo, self.error)
         else:
             log.info("горячая клавиша записи: %s", self.combo)
@@ -125,13 +131,22 @@ class HotkeyManager:
                     log.exception("бар записи")
             elif msg.message == WM_APP_REBIND:
                 user32.UnregisterHotKey(None, 1)
-                err = self._register(self._pending)
-                if err:  # не вышло — возвращаем старое сочетание
+                err = self._register(self._pending) if self.enabled else None
+                if not self.enabled:
+                    self.combo, self.error = self._pending, None
+                elif err and self._pending == self.combo:
+                    self.error = err
+                elif err:  # не вышло — возвращаем старое сочетание
                     self._register(self.combo)
                 else:
                     self.combo, self.error = self._pending, None
                 self._result = err
                 self._done.set()
+
+    def enable(self, on: bool) -> str | None:
+        """Включить или отпустить клавишу (выключатель в настройках)."""
+        self.enabled = on
+        return self.set(self.combo)
 
     def set(self, combo: str) -> str | None:
         """Сменить сочетание. Возвращает текст ошибки или None."""

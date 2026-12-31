@@ -16,7 +16,7 @@ import time
 from ctypes import wintypes
 from pathlib import Path
 
-from .hotkey import BAR_EVENT
+from .hotkey import BAR_EVENT, MEETING_EVENT
 
 log = logging.getLogger("pal.bar")
 
@@ -36,13 +36,16 @@ def main() -> None:
     if sys.stdout is None:
         sys.stdout = sys.stderr = open(os.devnull, "w", encoding="utf-8")
     warm = "--warm" in sys.argv  # запуск заранее: окно готово и спрятано, запись — по горячей клавише
+    meeting = "--meeting" in sys.argv  # запись митинга: микрофон + звук компа
     parent = int(sys.argv[sys.argv.index("--parent-pid") + 1]) if "--parent-pid" in sys.argv else 0
     k32 = ctypes.windll.kernel32
     k32.CreateEventW.restype = wintypes.HANDLE
     ev = k32.CreateEventW(None, False, False, BAR_EVENT)  # auto-reset
-    if k32.GetLastError() == 183:  # бар уже запущен
+    already = k32.GetLastError() == 183
+    ev_meeting = k32.CreateEventW(None, False, False, MEETING_EVENT)
+    if already:  # бар уже запущен
         if not warm:  # горячая клавиша — пусть он начнёт запись или сохранит
-            k32.SetEvent(ev)
+            k32.SetEvent(ev_meeting if meeting else ev)
         return
 
     from .config import DATA_DIR, LOG_PATH, load_config
@@ -65,14 +68,16 @@ def main() -> None:
         started_at = 0
         start_error: str | None = None
         active = False  # идёт запись (бар на экране)
+        kind = "mic"
 
         def info(self):
-            return {"active": self.active, "startedAt": self.started_at, "error": self.start_error}
+            return {"active": self.active, "startedAt": self.started_at, "error": self.start_error,
+                    "kind": self.kind}
 
         def begin(self):
             if not self.active:
                 self.started_at = int(time.time() * 1000)
-            res = self.start()
+            res = self.start(self.kind)
             self.start_error = res.get("error")
             self.active = True
             if self.start_error:
@@ -102,6 +107,7 @@ def main() -> None:
     base = f"http://127.0.0.1:{cfg.port}"
     rec = BarApi(base)
     if not warm:
+        rec.kind = "meeting" if meeting else "mic"
         rec.begin()  # сразу, ещё до окна — чтобы не потерять первые слова
     if not warm and not ensure_server(base):  # заранее бар запускает сам сервер — он уже работает
         log.error("бар: сервер не запустился")
@@ -219,11 +225,13 @@ def main() -> None:
 
 
     def wait_toggle() -> None:
-        while k32.WaitForSingleObject(ev, 0xFFFFFFFF) == 0:
+        events = (wintypes.HANDLE * 2)(ev, ev_meeting)
+        while (which := k32.WaitForMultipleObjects(2, events, False, 0xFFFFFFFF)) in (0, 1):
             try:
                 if rec.active:  # идёт запись — сохранить
                     win.evaluate_js("window.palToggle && window.palToggle()")
                 else:  # бар ждал в фоне — показаться и одновременно включить микрофон
+                    rec.kind = "meeting" if which == 1 else "mic"
                     rec.active, rec.started_at, rec.start_error = True, int(time.time() * 1000), None
                     win.evaluate_js(f"window.palBegin && window.palBegin({json.dumps(rec.info())})")
                     shown = threading.Thread(target=show_bar, daemon=True)

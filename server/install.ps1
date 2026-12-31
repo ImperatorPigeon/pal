@@ -102,7 +102,7 @@ try {
   & $VPy -m pip install -r (Join-Path $Srv 'requirements.txt') -q --disable-pip-version-check
   if ($LASTEXITCODE) { throw 'библиотеки не поставились' }
   Say 'скачиваю модель распознавания'
-  & $VPy -c "import gigaam; gigaam.load_model('v3_e2e_rnnt', device='cpu'); print('модель на месте')"
+  & $VPy -c "import gigaam; gigaam.load_model('v4_rnnt', device='cpu'); print('модель на месте')"
 
   # --- локальный ИИ: Ollama + Qwen3 8B ---
   if (-not $env:PAL_NO_AI) {

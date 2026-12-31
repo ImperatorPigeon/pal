@@ -2,7 +2,6 @@
 
 Запуск (из папки pal):
     server\\.venv\\Scripts\\python.exe server\\phase0_gigaam.py server\\test_audio\\файл.ogg
-    ... --model v4_rnnt   (для сравнения с новой версией)
 """
 import argparse
 import subprocess
@@ -37,7 +36,7 @@ def show(label: str, result) -> None:
 def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("audio")
-    ap.add_argument("--model", default="v3_e2e_rnnt")
+    ap.add_argument("--model", default="v4_rnnt")
     ap.add_argument("--threads", type=int, default=0, help="0 = по умолчанию torch")
     args = ap.parse_args()
 

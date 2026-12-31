@@ -17,6 +17,8 @@ from .llm import LlmWorker
 from .store import Store, now_ms
 
 log = logging.getLogger("pal.worker")
+GIGAAM_CACHE = Path.home() / ".cache" / "gigaam"
+OLD_MODEL_FILES = ("v3_e2e_rnnt.ckpt", "v3_e2e_rnnt_tokenizer.model")  # прошлая модель pal — удаляем после перехода
 AUDIO_EXT = {".m4a", ".mp3", ".wav", ".ogg", ".oga", ".opus", ".flac", ".aac", ".webm", ".mp4"}
 
 
@@ -87,14 +89,47 @@ class Worker:
 
             self.device = "cuda" if torch.cuda.is_available() else "cpu"
             t = time.perf_counter()
-            self._model = gigaam.load_model(self.cfg.asr_model, fp16_encoder=self.device == "cuda", device=self.device)
+            try:
+                self._model = self._load(gigaam)
+            except AssertionError:  # файл модели недокачан (pal закрыли посреди загрузки) — качаем заново
+                log.warning("модель %s битая — качаю заново", self.cfg.asr_model)
+                (GIGAAM_CACHE / f"{self.cfg.asr_model}.ckpt").unlink(missing_ok=True)
+                self._model = self._load(gigaam)
             log.info("модель %s загружена за %.1f с на %s", self.cfg.asr_model, time.perf_counter() - t, self.device)
+            self._remove_old_model()
         return self._model
+
+    def _load(self, gigaam):
+        return gigaam.load_model(self.cfg.asr_model, fp16_encoder=self.device == "cuda", device=self.device)
+
+    def _remove_old_model(self) -> None:
+        """Новая модель загрузилась и работает — старая больше не нужна (≈450 МБ)."""
+        for name in OLD_MODEL_FILES:
+            f = GIGAAM_CACHE / name
+            if f.exists() and not name.startswith(self.cfg.asr_model):
+                try:
+                    f.unlink()
+                    log.info("удалила старую модель: %s", name)
+                except OSError as e:
+                    log.warning("старая модель %s не удалилась: %s", name, e)
+
+    def _prepare_model(self) -> None:
+        """После обновления pal: скачать новую модель заранее, а не на первой записи."""
+        if (GIGAAM_CACHE / f"{self.cfg.asr_model}.ckpt").exists() and not any(
+            (GIGAAM_CACHE / n).exists() for n in OLD_MODEL_FILES
+        ):
+            return
+        try:
+            self._get_model()
+        except Exception:  # noqa: BLE001  — нет интернета: попробуем снова на первой записи
+            log.exception("новая модель распознавания")
 
     def _transcribe(self, path: Path, duration: float) -> tuple[str, list[dict]]:
         model = self._get_model()
         if duration and duration <= 25:
             res = model.transcribe(str(path), word_timestamps=True)
+            if isinstance(res, dict):  # v4: две «головы», берём e2e — с пунктуацией
+                res = res["e2e"]
             text = res.text
             segs = [{"start": 0.0, "end": duration, "text": text}] if text else []
             if res.words:
@@ -108,6 +143,7 @@ class Worker:
 
     # --- циклы ---
     def _loop(self) -> None:
+        self._prepare_model()
         # то, что зависло при прошлом выключении, — обратно в очередь
         me = self.cfg.device_id
         for r in self.store.by_status("processing_laptop"):

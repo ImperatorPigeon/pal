@@ -68,11 +68,15 @@ class Server:
     def start(self) -> None:
         self.worker.start()
         if os.name == "nt":
-            from .hotkey import HotkeyManager
+            from .hotkey import HotkeyManager, trigger_bar
 
             self.hotkeys = HotkeyManager(self.cfg.hotkey)
             self.hotkeys.start()
             self.app.state.hotkeys = self.hotkeys
+            self.hotkeys_meeting = HotkeyManager(
+                self.cfg.hotkey_meeting, on_press=lambda: trigger_bar(meeting=True), enabled=self.cfg.meeting_rec)
+            self.hotkeys_meeting.start()
+            self.app.state.hotkeys_meeting = self.hotkeys_meeting
             if self.cfg.bar_ready:  # бар держим готовым в фоне — по горячей клавише появляется сразу
                 from .hotkey import spawn_bar
 
@@ -219,6 +223,8 @@ def run_tray(srv: Server) -> None:
         pystray.Menu.SEPARATOR,
         pystray.MenuItem("Открыть pal", open_window, default=True),
         pystray.MenuItem("Быстрая запись (бар)", lambda: trigger_bar()),
+        pystray.MenuItem("Записать митинг (микрофон + звук компа)", lambda: trigger_bar(meeting=True),
+                         visible=lambda item: srv.cfg.meeting_rec),
         pystray.MenuItem("QR для телефона", lambda: webbrowser.open(f"http://127.0.0.1:{srv.cfg.port}/local/pair")),
         pystray.MenuItem("Папка для файлов (inbox)", lambda: open_path(INBOX_DIR)),
         pystray.MenuItem("Папка с записями", lambda: open_path(DATA_DIR)),
